@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0c0d0e">
+  <title>NodeVAYU Remote</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg: #0c0d0e;
+      --card: #15171a;
+      --border: #24282f;
+      --border-sub: #1b1e23;
+      --text: #f4f4f5;
+      --muted: #71767e;
+      --green-solid: #10b981;
+    }
+    html, body {
+      height: 100vh;
+      overflow: hidden;
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      touch-action: manipulation;
+    }
+    .card {
+      background-color: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .btn-tactile {
+      background: #191c20;
+      border: 1px solid #282c33;
+      color: #a1a1aa;
+      transition: all 0.08s ease;
+    }
+    .btn-tactile:hover {
+      background: #23272e;
+      color: #ffffff;
+    }
+    .btn-tactile:active {
+      background: #111315;
+      border-color: #3f3f46;
+      transform: translateY(1px);
+    }
+    .btn-active {
+      background: #11281a !important;
+      border-color: #10b981 !important;
+      color: #34d399 !important;
+      font-weight: 700;
+    }
+    /* Rotary knob container */
+    #knob-container {
+      touch-action: none;
+    }
+    .shape-green-pill {
+      background-color: #10b981;
+      color: #04140b;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body class="flex flex-col justify-between h-screen p-4 max-w-md mx-auto">
+
+  <!-- 1. MINIMALIST TOP APP BAR (SLEEK DARK + SOLID GREEN ACCENT) -->
+  <header class="flex items-center justify-between py-1 border-b border-neutral-800 shrink-0">
+    <div class="flex items-center gap-2">
+      <span class="w-2.5 h-2.5 rounded-full bg-neutral-600 transition-colors" id="ws-dot"></span>
+      <span class="text-xs font-bold tracking-widest uppercase text-white font-mono">NodeVAYU</span>
+      <span class="text-[10px] font-mono text-neutral-400 border border-neutral-700 bg-neutral-800/60 px-1.5 py-0.2 rounded">REMOTE</span>
+    </div>
+
+    <!-- Status badge & config -->
+    <div class="flex items-center gap-2">
+      <span id="ws-status" class="text-[10px] font-mono text-neutral-400 tracking-wider">CONNECTING</span>
+      <button onclick="toggleConfigModal()" class="text-neutral-500 hover:text-white p-1">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- 2. SPEED READOUT (HERO NUMERICS) -->
+  <section class="flex flex-col items-center justify-center my-auto shrink-0">
+    <div class="text-[11px] font-mono tracking-widest uppercase text-neutral-400 mb-1" id="fan-level-label">
+      STANDBY
+    </div>
+    <div class="flex items-baseline justify-center">
+      <span id="fan-rpm" class="text-6xl font-black mono text-white tracking-tighter">--</span>
+      <span class="text-xs font-mono text-emerald-400 ml-1.5 font-bold">RPM</span>
+    </div>
+    <div class="text-xs font-mono text-neutral-400 mt-1">
+      <span id="fan-counts" class="text-white font-bold">--</span> / 511 counts &bull; <span id="fan-pct">--</span>%
+    </div>
+  </section>
+
+  <!-- 3. TACTILE ROTARY KNOB (SOLID GREEN ACCENT NEEDLE & TICKS) -->
+  <section class="flex items-center justify-center my-auto shrink-0">
+    <div id="knob-container" class="relative w-56 h-56 flex items-center justify-center cursor-pointer">
+      <!-- Rotary Outer Bezel with tick markers -->
+      <svg class="w-full h-full" viewBox="0 0 220 220">
+        <!-- Circular tick ring (270 degrees total: -135 to +135) -->
+        <g id="knob-ticks"></g>
+        <!-- Center Knob Disc (physical matte button) -->
+        <circle cx="110" cy="110" r="76" fill="#181a1d" stroke="#2b2f36" stroke-width="2"/>
+        <circle cx="110" cy="110" r="72" fill="#131517" stroke="#22252a" stroke-width="1"/>
+      </svg>
+
+      <!-- Rotating Solid Green Indicator Line -->
+      <div id="knob-indicator" class="absolute w-full h-full pointer-events-none transition-transform duration-75 flex items-center justify-center" style="transform: rotate(-135deg);">
+        <!-- Solid green indicator bar -->
+        <div class="w-1.5 h-6 bg-emerald-400 rounded-full absolute shadow-[0_0_8px_#10b981]" style="top: 38px;"></div>
+      </div>
+
+      <!-- Center Power Toggle Icon / Label -->
+      <button onclick="togglePower()" class="absolute w-20 h-20 rounded-full flex flex-col items-center justify-center pointer-events-auto active:scale-95 transition z-10 bg-[#16181b] border border-neutral-700/80">
+        <svg id="power-icon" class="w-6 h-6 text-neutral-400 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+        <span id="power-sublabel" class="text-[9px] font-mono tracking-wider font-bold text-neutral-400 mt-0.5 transition-colors">POWER</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- 4. STEPPED LEVEL PRESET BUTTONS (0 to 6) -->
+  <section class="space-y-2 shrink-0 my-auto">
+    <div class="grid grid-cols-7 gap-1 font-mono text-xs">
+      <button onclick="setLevel(0)" id="lvl-0" class="btn-tactile py-2 rounded">0</button>
+      <button onclick="setLevel(1)" id="lvl-1" class="btn-tactile py-2 rounded">1</button>
+      <button onclick="setLevel(2)" id="lvl-2" class="btn-tactile py-2 rounded">2</button>
+      <button onclick="setLevel(3)" id="lvl-3" class="btn-tactile py-2 rounded">3</button>
+      <button onclick="setLevel(4)" id="lvl-4" class="btn-tactile py-2 rounded">4</button>
+      <button onclick="setLevel(5)" id="lvl-5" class="btn-tactile py-2 rounded">5</button>
+      <button onclick="setLevel(6)" id="lvl-6" class="btn-tactile py-2 rounded font-bold">MAX</button>
+    </div>
+
+    <!-- Mode Selector Row -->
+    <div class="grid grid-cols-3 gap-1 font-mono text-[11px]">
+      <button onclick="setLightingMode(1)" id="mode-1" class="btn-tactile py-1.5 rounded">GAUGE</button>
+      <button onclick="setLightingMode(2)" id="mode-2" class="btn-tactile py-1.5 rounded">STEALTH</button>
+      <button onclick="setLightingMode(3)" id="mode-3" class="btn-tactile py-1.5 rounded">NIGHT</button>
+    </div>
+  </section>
+
+  <!-- 5. COMPACT ROOM CLIMATE PEEK (BOTTOM STRIP) -->
+  <footer class="card p-2.5 grid grid-cols-3 gap-2 text-center text-xs font-mono shrink-0">
+    <div class="border-r border-neutral-800 pr-1">
+      <div class="text-[9px] uppercase tracking-wider text-neutral-400 font-bold">TEMP</div>
+      <div class="font-bold text-white mt-0.5"><span id="peek-temp">--</span> °C</div>
+    </div>
+    <div class="border-r border-neutral-800 pr-1">
+      <div class="text-[9px] uppercase tracking-wider text-neutral-400 font-bold">HUMIDITY</div>
+      <div class="font-bold text-white mt-0.5"><span id="peek-rh">--</span> %</div>
+    </div>
+    <div>
+      <div class="text-[9px] uppercase tracking-wider text-neutral-400 font-bold">RADAR</div>
+      <div class="font-bold text-neutral-300 mt-0.5" id="peek-radar">--</div>
+    </div>
+  </footer>
+
+  <!-- CONFIG MODAL (HIDDEN BY DEFAULT) -->
+  <div id="config-modal" class="fixed inset-0 bg-black/80 flex items-center justify-center p-4 hidden z-50">
+    <div class="card w-full max-w-xs p-4 space-y-3">
+      <div class="flex justify-between items-center border-b border-neutral-800 pb-2">
+        <span class="text-xs font-bold uppercase tracking-wider text-white">WebSocket Host</span>
+        <button onclick="toggleConfigModal()" class="text-neutral-400 hover:text-white">&times;</button>
+      </div>
+      <input id="input-ws-url" type="text" class="w-full bg-neutral-900 border border-neutral-700 rounded px-2.5 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-emerald-500">
+      <button onclick="saveCustomWs()" class="w-full py-1.5 bg-neutral-200 text-neutral-900 font-mono text-xs font-bold rounded">
+        CONNECT
+      </button>
+    </div>
+  </div>
+
+  <!-- SCRIPT -->
+  <script>
+    const PRESETS = [0, 200, 265, 330, 395, 455, 511];
+    let currentCounts = 0;
+    let currentLevel = 0;
+    let ws = null;
+    let wsUrl = "";
+    let reconnectTimer = null;
+    let isDragging = false;
+    let lastUserInteractionTime = 0;
+
+    // Draw Knob Dial Tick Marks
+    function drawKnobTicks() {
+      const g = document.getElementById('knob-ticks');
+      let html = '';
+      const totalTicks = 28;
+      for (let i = 0; i <= totalTicks; i++) {
+        const frac = i / totalTicks;
+        const deg = -135 + (frac * 270);
+        const rad = (deg - 90) * (Math.PI / 180);
+        const isMajor = (i % 4 === 0);
+
+        const r1 = 92;
+        const r2 = isMajor ? 104 : 98;
+        const x1 = 110 + Math.cos(rad) * r1;
+        const y1 = 110 + Math.sin(rad) * r1;
+        const x2 = 110 + Math.cos(rad) * r2;
+        const y2 = 110 + Math.sin(rad) * r2;
+
+        const stroke = isMajor ? "#10b981" : "#2d3138";
+        const width = isMajor ? 1.5 : 1;
+        html += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${stroke}" stroke-width="${width}"/>`;
+      }
+      g.innerHTML = html;
+    }
+
+    // WebSocket logic
+    function getStoredWs() {
+      const s = localStorage.getItem('nodevayu_remote_ws');
+      if (s) return s;
+      const host = window.location.host;
+      if (host && window.location.protocol.startsWith('http')) {
+        return `ws://${host}/ws`;
+      }
+      return `ws://${window.location.hostname || 'localhost'}:8000/ws`;
+    }
+
+    function initWebSocket() {
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      wsUrl = getStoredWs();
+      document.getElementById('input-ws-url').value = wsUrl;
+
+      setWsStatus('connecting');
+
+      try {
+        ws = new WebSocket(wsUrl);
+
+        ws.onopen = () => {
+          setWsStatus('connected');
+        };
+
+        ws.onmessage = (event) => {
+          try {
+            const data = JSON.parse(event.data);
+            handleTelemetry(data);
+          } catch (e) {}
+        };
+
+        ws.onclose = () => {
+          setWsStatus('offline');
+          reconnectTimer = setTimeout(initWebSocket, 2000);
+        };
+
+        ws.onerror = () => { ws.close(); };
+      } catch (err) {
+        setWsStatus('offline');
+        reconnectTimer = setTimeout(initWebSocket, 3000);
+      }
+    }
+
+    function setWsStatus(status) {
+      const dot = document.getElementById('ws-dot');
+      const text = document.getElementById('ws-status');
+
+      if (status === 'connected') {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#10b981]";
+        text.innerText = "ONLINE";
+        text.className = "text-[10px] font-mono text-emerald-400 font-bold";
+      } else if (status === 'connecting') {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse";
+        text.innerText = "CONNECTING";
+        text.className = "text-[10px] font-mono text-amber-400";
+      } else {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-neutral-600";
+        text.innerText = "OFFLINE";
+        text.className = "text-[10px] font-mono text-neutral-400";
+      }
+    }
+
+    function sendCommand(cmdObj) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(cmdObj));
+      }
+    }
+
+    function handleTelemetry(data) {
+      if (!data || data.type === 'raw') return;
+      // 1. Fan state (Ignore incoming telemetry if user is dragging or interacted within 3 seconds)
+      const isRecentUserAction = isDragging || (Date.now() - lastUserInteractionTime < 3000);
+      const fan = data.fan;
+      if (fan && !isRecentUserAction) {
+        if (fan.counts !== undefined) {
+          currentCounts = fan.counts;
+        }
+        if (fan.level !== undefined) {
+          currentLevel = fan.level;
+        }
+        updateDialVisuals(currentCounts);
+      }
+
+      // 2. Climate peek
+      const t = (data.temp !== undefined && data.temp !== null) ? data.temp : (data.env ? data.env.temp_c : null);
+      const rh = (data.rh !== undefined && data.rh !== null) ? data.rh : (data.env ? data.env.rh_pct : null);
+
+      if (t !== null) document.getElementById('peek-temp').innerText = Number(t).toFixed(1);
+      if (rh !== null) document.getElementById('peek-rh').innerText = Number(rh).toFixed(1);
+
+      // 3. Radar peek
+      const tgts = Array.isArray(data.targets) ? data.targets : (data.radar && Array.isArray(data.radar.targets) ? data.radar.targets : []);
+      const rBadge = document.getElementById('peek-radar');
+      if (tgts && tgts.length > 0) {
+        rBadge.innerText = `${tgts.length} TGT`;
+        rBadge.className = "font-bold text-emerald-400 mt-0.5";
+      } else {
+        rBadge.innerText = "CLEAR";
+        rBadge.className = "font-bold text-neutral-400 mt-0.5";
+      }
+    }
+
+    // Knob rotation & angle mapping
+    function countToAngle(counts) {
+      const frac = Math.max(0, Math.min(511, counts)) / 511.0;
+      return -135 + (frac * 270);
+    }
+
+    function angleToCount(deg) {
+      const clamped = Math.max(-135, Math.min(135, deg));
+      const frac = (clamped + 135) / 270.0;
+      return Math.round(frac * 511);
+    }
+
+    function updateDialVisuals(counts) {
+      const angle = countToAngle(counts);
+      document.getElementById('knob-indicator').style.transform = `rotate(${angle}deg)`;
+
+      const rpm = counts === 0 ? 0 : Math.round((counts * 1450) / 511);
+      const pct = Math.round((counts * 100) / 511);
+
+      document.getElementById('fan-rpm').innerText = counts === 0 ? "0" : rpm;
+      document.getElementById('fan-counts').innerText = counts;
+      document.getElementById('fan-pct').innerText = pct;
+
+      // Approximate level
+      let lvl = 0;
+      if (counts === 0) lvl = 0;
+      else if (counts < 235) lvl = 1;
+      else if (counts < 300) lvl = 2;
+      else if (counts < 365) lvl = 3;
+      else if (counts < 425) lvl = 4;
+      else if (counts < 485) lvl = 5;
+      else lvl = 6;
+
+      currentLevel = lvl;
+      document.getElementById('fan-level-label').innerText = counts === 0 ? "STANDBY / COASTING" : `LEVEL ${lvl} ACTIVE`;
+
+      // Preset button states
+      for (let i = 0; i <= 6; i++) {
+        const b = document.getElementById(`lvl-${i}`);
+        if (b) {
+          b.className = (i === lvl) ? "btn-tactile py-2 rounded btn-active" : "btn-tactile py-2 rounded";
+        }
+      }
+
+      // Center power icon state
+      const icon = document.getElementById('power-icon');
+      const sub = document.getElementById('power-sublabel');
+      if (counts > 0) {
+        icon.className = "w-6 h-6 text-emerald-400 drop-shadow-[0_0_6px_#10b981]";
+        sub.innerText = "RUNNING";
+        sub.className = "text-[9px] font-mono tracking-wider font-bold text-emerald-400 mt-0.5";
+      } else {
+        icon.className = "w-6 h-6 text-neutral-400";
+        sub.innerText = "OFF";
+        sub.className = "text-[9px] font-mono tracking-wider font-bold text-neutral-400 mt-0.5";
+      }
+    }
+
+    // Touch & Pointer Dragging for Knob
+    const knobContainer = document.getElementById('knob-container');
+
+    function handlePointer(e) {
+      lastUserInteractionTime = Date.now();
+      const rect = knobContainer.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+
+      const px = e.touches ? e.touches[0].clientX : e.clientX;
+      const py = e.touches ? e.touches[0].clientY : e.clientY;
+
+      let deg = Math.atan2(py - cy, px - cx) * (180 / Math.PI) + 90;
+      if (deg > 180) deg -= 360;
+
+      if (deg < -135 && deg > -180) deg = -135;
+      if (deg > 135 && deg <= 180) deg = 135;
+
+      const counts = angleToCount(deg);
+      if (counts !== currentCounts) {
+        currentCounts = counts;
+        updateDialVisuals(currentCounts);
+        if ('vibrate' in navigator && Math.abs(currentCounts % 40) < 5) {
+          navigator.vibrate(8);
+        }
+      }
+    }
+
+    function commitDialPosition() {
+      if (!isDragging) return;
+      isDragging = false;
+      lastUserInteractionTime = Date.now();
+      if ('vibrate' in navigator) navigator.vibrate(15);
+      // ONLY send the final position when the finger is lifted!
+      sendCommand({ type: "command", cmd: "speed", val: currentCounts });
+    }
+
+    knobContainer.addEventListener('touchstart', (e) => {
+      isDragging = true;
+      handlePointer(e);
+      e.preventDefault();
+    }, { passive: false });
+
+    window.addEventListener('touchmove', (e) => {
+      if (isDragging) handlePointer(e);
+    }, { passive: false });
+
+    window.addEventListener('touchend', commitDialPosition);
+    window.addEventListener('touchcancel', () => { isDragging = false; });
+
+    knobContainer.addEventListener('mousedown', (e) => {
+      isDragging = true;
+      handlePointer(e);
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (isDragging) handlePointer(e);
+    });
+    window.addEventListener('mouseup', commitDialPosition);
+
+    // Presets & Buttons
+    function setLevel(lvl) {
+      lastUserInteractionTime = Date.now();
+      if ('vibrate' in navigator) navigator.vibrate(12);
+      currentLevel = lvl;
+      currentCounts = PRESETS[lvl];
+      updateDialVisuals(currentCounts);
+      sendCommand({ type: "command", cmd: "level", val: lvl });
+    }
+
+    function togglePower() {
+      lastUserInteractionTime = Date.now();
+      if ('vibrate' in navigator) navigator.vibrate(18);
+      if (currentCounts > 0) {
+        currentCounts = 0;
+        currentLevel = 0;
+        updateDialVisuals(0);
+        sendCommand({ type: "command", cmd: "off", val: 0 });
+      } else {
+        currentLevel = 3;
+        currentCounts = PRESETS[3];
+        updateDialVisuals(currentCounts);
+        sendCommand({ type: "command", cmd: "level", val: 3 });
+      }
+    }
+
+    function setLightingMode(mode) {
+      if ('vibrate' in navigator) navigator.vibrate(10);
+      sendCommand({ type: "command", cmd: "mode", val: mode });
+    }
+
+    function toggleConfigModal() {
+      document.getElementById('config-modal').classList.toggle('hidden');
+    }
+
+    function saveCustomWs() {
+      const v = document.getElementById('input-ws-url').value.trim();
+      if (v) {
+        localStorage.setItem('nodevayu_remote_ws', v);
+        if (ws) ws.close();
+        initWebSocket();
+      }
+      toggleConfigModal();
+    }
+
+    // Init
+    drawKnobTicks();
+    updateDialVisuals(0, false);
+    initWebSocket();
+  </script>
+</body>
+</html>

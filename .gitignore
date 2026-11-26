@@ -1,5 +1,21 @@
+# Build artifacts
 .pio/
 .vscode/
 __pycache__/
 *.pyc
+*.pyo
+
+# VS Code workspace file (dev-local)
+*.code-workspace
+
+# Vendor tool blobs (HLK radar configuration utility)
+firmware/HLK-LD2450_TOOL_English*/
+
+# OS noise
+.DS_Store
+Thumbs.db
+
+
+# Duplicate competition report (identical to NodeVAYU version)
+atomQUEST2026_Sravan_IITTirupati_Track1_R3_Report.pdf
 

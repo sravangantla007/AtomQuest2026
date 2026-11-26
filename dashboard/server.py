@@ -26,6 +26,7 @@ SERIAL_BAUD = 115200
 # Canonical telemetry state
 latest_telemetry = {
     "type": "telemetry",
+    "connected": False,
     "ts": int(time.time()),
     "uptime_ms": 0,
     "env": {
@@ -55,6 +56,8 @@ latest_telemetry = {
     },
     "last_update": 0
 }
+
+recent_serial_lines = []
 
 # Calibrated fan presets (0 to 6)
 LEVEL_MAP = {
@@ -86,42 +89,63 @@ def compute_ir_packet(cmd: int, data_l: int, data_h_low: int = 0) -> tuple:
 # EXPLICIT SERIAL CONNECTION MANAGEMENT (NO AUTO-GRAB)
 # =============================================================================
 def serial_reader_loop():
-    global latest_telemetry, ser_handle, ser_should_run
+    global latest_telemetry, ser_handle, ser_should_run, recent_serial_lines
     print(f"[SERIAL] Reader thread started for {DEFAULT_SERIAL_PORT}.")
+    rx_buffer = ""
 
     while ser_should_run:
         try:
-            line = ""
+            chunk = ""
             with ser_lock:
                 if ser_handle and ser_handle.is_open:
-                    if ser_handle.in_waiting:
-                        line = ser_handle.readline().decode('utf-8', errors='ignore').strip()
+                    in_w = ser_handle.in_waiting
+                    if in_w > 0:
+                        chunk = ser_handle.read(in_w).decode('utf-8', errors='ignore')
             
-            if line and line.startswith('{') and line.endswith('}'):
-                try:
-                    data = json.loads(line)
-                    if data.get("type") == "telemetry":
-                        latest_telemetry["last_update"] = time.time()
-                        
-                        # Handle nested schema
-                        if "env" in data:
-                            latest_telemetry["env"].update(data["env"])
-                        if "radar" in data:
-                            latest_telemetry["radar"].update(data["radar"])
-                        if "fan" in data:
-                            latest_telemetry["fan"].update(data["fan"])
-                            
-                        # Handle flat fallback schema
-                        if "temp" in data:
-                            latest_telemetry["env"]["temp_c"] = data["temp"]
-                        if "rh" in data:
-                            latest_telemetry["env"]["rh_pct"] = data["rh"]
-                        if "heat_index" in data:
-                            latest_telemetry["env"]["heat_index_c"] = data["heat_index"]
-                        if "targets" in data:
-                            latest_telemetry["radar"]["targets"] = data["targets"]
-                except Exception:
-                    pass
+            if chunk:
+                rx_buffer += chunk
+                while '\n' in rx_buffer:
+                    raw_line, rx_buffer = rx_buffer.split('\n', 1)
+                    line = raw_line.strip()
+                    if not line:
+                        continue
+
+                    recent_serial_lines.append(line)
+                    if len(recent_serial_lines) > 50:
+                        recent_serial_lines.pop(0)
+
+                    # Extract JSON substring even if prefixed by shell prompt or debug logs
+                    idx_start = line.find('{')
+                    idx_end = line.rfind('}')
+                    if idx_start != -1 and idx_end != -1 and idx_end > idx_start:
+                        json_str = line[idx_start:idx_end + 1]
+                        try:
+                            data = json.loads(json_str)
+                            if data.get("type") == "telemetry":
+                                latest_telemetry["last_update"] = time.time()
+                                latest_telemetry["connected"] = True
+                                
+                                # Handle nested schema
+                                if "uptime_ms" in data:
+                                    latest_telemetry["uptime_ms"] = data["uptime_ms"]
+                                if "env" in data:
+                                    latest_telemetry["env"].update(data["env"])
+                                if "radar" in data:
+                                    latest_telemetry["radar"].update(data["radar"])
+                                if "fan" in data:
+                                    latest_telemetry["fan"].update(data["fan"])
+                                    
+                                # Handle flat fallback schema
+                                if "temp" in data:
+                                    latest_telemetry["env"]["temp_c"] = data["temp"]
+                                if "rh" in data:
+                                    latest_telemetry["env"]["rh_pct"] = data["rh"]
+                                if "heat_index" in data:
+                                    latest_telemetry["env"]["heat_index_c"] = data["heat_index"]
+                                if "targets" in data:
+                                    latest_telemetry["radar"]["targets"] = data["targets"]
+                        except Exception:
+                            pass
                     
             time.sleep(0.02)
         except Exception as e:
@@ -144,14 +168,30 @@ def connect_serial(port_name: str = DEFAULT_SERIAL_PORT) -> tuple:
             ser_handle = serial.Serial(port_name, SERIAL_BAUD, timeout=1.0)
             ser_handle.reset_input_buffer()
             ser_should_run = True
+            latest_telemetry["connected"] = True
             latest_telemetry["serial_status"]["connected"] = True
             latest_telemetry["serial_status"]["port"] = port_name
             print(f"[SERIAL] Successfully opened {port_name} @ {SERIAL_BAUD} upon user request.")
 
             ser_thread = threading.Thread(target=serial_reader_loop, daemon=True)
             ser_thread.start()
+
+            # Settle USB CDC and wake up telemetry stream automatically
+            def _wake_pico():
+                time.sleep(0.15)
+                with ser_lock:
+                    if ser_handle and ser_handle.is_open:
+                        try:
+                            ser_handle.write(b"\r\nstream on\r\n")
+                            print("[SERIAL TX -> PICO] stream on (auto-started)")
+                        except Exception:
+                            pass
+
+            threading.Thread(target=_wake_pico, daemon=True).start()
+
             return True, f"Connected to {port_name}"
         except Exception as e:
+            latest_telemetry["connected"] = False
             latest_telemetry["serial_status"]["connected"] = False
             err_msg = f"Failed to open {port_name}: {e}"
             print(f"[SERIAL] {err_msg}")
@@ -166,11 +206,17 @@ def disconnect_serial() -> tuple:
     with ser_lock:
         if ser_handle:
             try:
+                ser_handle.write(b"\r\nstream off\r\n")
+                time.sleep(0.05)
+            except Exception:
+                pass
+            try:
                 ser_handle.close()
             except Exception:
                 pass
             ser_handle = None
             
+        latest_telemetry["connected"] = False
         latest_telemetry["serial_status"]["connected"] = False
         print("[SERIAL] Disconnected. Port released for Thonny / external tools.")
         return True, "Serial port disconnected and released."
@@ -321,6 +367,16 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(json.dumps(latest_telemetry["serial_status"]).encode('utf-8'))
 
+        elif self.path == '/api/serial/raw':
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Access-Control-Allow-Origin', '*')
+            self.end_headers()
+            self.wfile.write(json.dumps({
+                "lines": recent_serial_lines[-20:],
+                "total_buffered": len(recent_serial_lines)
+            }).encode('utf-8'))
+
         else:
             super().do_GET()
 
@@ -400,8 +456,9 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         self.end_headers()
 
     def log_message(self, format, *args):
-        if '/api/telemetry' not in args[0]:
-            super().log_message(format, *args)
+        if args and isinstance(args[0], str) and ('/api/telemetry' in args[0] or '/api/serial' in args[0]):
+            return
+        super().log_message(format, *args)
 
 
 def run_server():

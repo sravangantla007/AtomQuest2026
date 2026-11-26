@@ -373,24 +373,37 @@ class LD2450_Radar:
         self.targets = []
         self.total_frames = 0
         self.connected = False
+        self.last_frame_ms = 0
+        self.last_target_ms = 0  # Timestamp of last valid active target
 
     @staticmethod
     def _decode_signed_16(b_low, b_high):
-        val = b_low | ((b_high & 0x7F) << 8)
-        if b_high & 0x80:
-            val = -val
-        return val
+        raw = b_low | (b_high << 8)
+        # HLK-LD2450 sign-magnitude: bit 15 = 1 for positive, 0 for negative
+        if raw & 0x8000:
+            return raw & 0x7FFF
+        return -(raw & 0x7FFF)
 
     def update(self):
-        if not self.uart or not self.uart.any():
-            return self.targets
+        now = time.ticks_ms() if IS_MICROPYTHON else int(time.time() * 1000)
 
-        incoming = self.uart.read()
-        if incoming:
-            self.buffer.extend(incoming)
+        if self.uart and self.uart.any():
+            try:
+                incoming = self.uart.read()
+                if incoming:
+                    self.buffer.extend(incoming)
+            except Exception:
+                pass
 
-        if len(self.buffer) > 256:
-            self.buffer = self.buffer[-128:]
+        # Communication watchdog: If no valid UART packet from radar in > 2000ms
+        if self.last_frame_ms > 0:
+            diff = time.ticks_diff(now, self.last_frame_ms) if IS_MICROPYTHON else (now - self.last_frame_ms)
+            if diff > 2000:
+                self.connected = False
+                self.targets = []
+
+        if len(self.buffer) > 512:
+            self.buffer = self.buffer[-256:]
 
         while True:
             idx = self.buffer.find(self.FRAME_HEADER)
@@ -405,14 +418,17 @@ class LD2450_Radar:
                 break
 
             frame = self.buffer[idx : idx + self.FRAME_LEN]
-            self.buffer = self.buffer[idx + self.FRAME_LEN :]
 
+            # Validate frame tail at byte 28-29; resync by 1 byte if invalid
             if frame[28:30] != self.FRAME_TAIL:
+                self.buffer = self.buffer[idx + 1 :]
                 continue
 
+            self.buffer = self.buffer[idx + self.FRAME_LEN :]
             self.total_frames += 1
             self.connected = True
-            new_targets = []
+            self.last_frame_ms = now
+            frame_targets = []
 
             for t_idx in range(3):
                 offset = 4 + (t_idx * 8)
@@ -423,7 +439,7 @@ class LD2450_Radar:
 
                 if x != 0 or y != 0:
                     dist_mm = math.sqrt(x * x + y * y)
-                    new_targets.append({
+                    frame_targets.append({
                         "id": t_idx + 1,
                         "x_mm": x,
                         "y_mm": y,
@@ -432,7 +448,26 @@ class LD2450_Radar:
                         "res_mm": res
                     })
 
-            self.targets = new_targets
+            if frame_targets:
+                self.targets = frame_targets
+                self.last_target_ms = now
+            else:
+                # Target Coasting / Debounce:
+                # If radar sends a momentary 0-target frame, hold previous targets
+                # for 1200ms to bridge micro-dropouts while moving/standing.
+                # If zone remains clear for > 1200ms, immediately clear targets.
+                if self.last_target_ms > 0:
+                    t_diff = time.ticks_diff(now, self.last_target_ms) if IS_MICROPYTHON else (now - self.last_target_ms)
+                    if t_diff > 1200:
+                        self.targets = []
+                else:
+                    self.targets = []
+
+        # Coast timeout check (in case radar sends no new frames while target leaves)
+        if self.targets and self.last_target_ms > 0:
+            t_diff = time.ticks_diff(now, self.last_target_ms) if IS_MICROPYTHON else (now - self.last_target_ms)
+            if t_diff > 1200:
+                self.targets = []
 
         return self.targets
 
@@ -675,13 +710,10 @@ def run_supervisor():
     poller = select.poll()
     poller.register(sys.stdin, select.POLLIN)
 
-    streaming_active = False  # Keep quiet for Thonny by default; enable via 'stream on'
+    streaming_active = True   # Streamlined 0.5 Hz telemetry active on boot
     line_buf = ""
     last_sensor_poll = time.ticks_ms() if IS_MICROPYTHON else 0
     last_telem_stream = time.ticks_ms() if IS_MICROPYTHON else 0
-
-    if not streaming_active:
-        sys.stdout.write("ATOMQUEST> ")
 
     while True:
         try:
@@ -690,13 +722,13 @@ def run_supervisor():
             # 1. Update radar frames continuously
             radar.update()
 
-            # 2. Periodic sensor poll (every 2.0s)
-            if time.ticks_diff(now, last_sensor_poll) >= 2000:
+            # 2. Periodic sensor poll (every 500ms = 2 Hz)
+            if time.ticks_diff(now, last_sensor_poll) >= 500:
                 last_sensor_poll = now
                 sensor.read_all()
 
-            # 3. Stream JSON telemetry if enabled (every 200ms = 5 Hz)
-            if streaming_active and time.ticks_diff(now, last_telem_stream) >= 200:
+            # 3. Stream JSON telemetry (every 500ms = 2 Hz)
+            if streaming_active and time.ticks_diff(now, last_telem_stream) >= 500:
                 last_telem_stream = now
                 sys.stdout.write(build_telemetry_json(sensor, radar))
 
@@ -718,7 +750,7 @@ def run_supervisor():
                             line_buf = line_buf[:-1]
                             sys.stdout.write("\b \b")
 
-                    else:
+                    elif ord(ch) >= 32:
                         line_buf += ch
                         if not streaming_active:
                             sys.stdout.write(ch)

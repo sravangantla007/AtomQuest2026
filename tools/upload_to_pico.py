@@ -33,8 +33,8 @@ def upload(local_file='firmware/rp2040_supervisor/pico_firmware.py', remote_file
 
     print(f"Entered raw REPL. Writing {remote_file} ({len(code_text)} bytes)...")
 
-    # Open file for writing
-    ser.write(f"f = open('{remote_file}', 'wb')\r\n\x04".encode())
+    # Open file for writing and import ubinascii
+    ser.write(f"import ubinascii; f = open('{remote_file}', 'wb')\r\n\x04".encode())
     time.sleep(0.3)
     ser.read_all()
 
@@ -46,10 +46,16 @@ def upload(local_file='firmware/rp2040_supervisor/pico_firmware.py', remote_file
 
     for i in range(0, len(b64_data), chunk_size):
         chunk = b64_data[i:i+chunk_size]
-        cmd = f"import ubinascii; f.write(ubinascii.a2b_base64('{chunk}'))\r\n\x04".encode()
+        cmd = f"f.write(ubinascii.a2b_base64('{chunk}'))\r\n\x04".encode()
         ser.write(cmd)
-        time.sleep(0.06)
-        ser.read_all()
+        # Read until prompt '>' indicates command execution finished
+        resp = b""
+        t_start = time.time()
+        while b'>' not in resp and time.time() - t_start < 2.0:
+            if ser.in_waiting:
+                resp += ser.read(ser.in_waiting)
+            else:
+                time.sleep(0.01)
 
     ser.write(b"f.close()\r\n\x04")
     time.sleep(0.3)

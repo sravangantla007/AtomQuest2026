@@ -3,805 +3,1383 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>NodeVAYU — Climate Intelligence Dashboard</title>
-  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <title>NodeVAYU &mdash; Climate Intelligence Console</title>
+  <script src="https://cdn.tailwindcss.com"></script>
   <style>
     :root {
-      --bg: #090d16;
-      --panel: #0f172a;
-      --panel-sub: #1e293b;
-      --border: #223049;
-      --text-main: #f1f5f9;
-      --text-dim: #94a3b8;
-      --accent: #0ea5e9;
-      --accent-glow: rgba(14, 165, 233, 0.25);
-      --green: #10b981;
-      --amber: #f59e0b;
-      --rose: #ef4444;
+      --bg: #0c0d0e;
+      --card: #141618;
+      --border: #22262b;
+      --border-sub: #1b1e22;
+      --text: #f4f4f5;
+      --muted: #71767e;
+      --green-solid: #10b981;
+      --blue-accent: #0284c7;
     }
     body {
       background-color: var(--bg);
-      color: var(--text-main);
+      color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      height: 100vh;
+      overflow: hidden;
       margin: 0;
       padding: 0;
+      user-select: none;
     }
-    .font-mono-num {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    .card {
+      background-color: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-variant-numeric: tabular-nums;
     }
-    .panel {
-      background-color: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 12px;
+    /* Minimalist tactile slider */
+    input[type=range] {
+      -webkit-appearance: none;
+      background: #1e2227;
+      height: 6px;
+      border-radius: 3px;
+      outline: none;
     }
-    .slider-thumb::-webkit-slider-thumb {
-      appearance: none;
-      width: 20px;
-      height: 20px;
-      border-radius: 50%;
-      background: #0ea5e9;
-      border: 2px solid #ffffff;
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 22px;
+      background: #10b981;
+      border-radius: 2px;
+      border: 1px solid #34d399;
       cursor: pointer;
-      box-shadow: 0 0 10px rgba(14, 165, 233, 0.6);
+      box-shadow: 0 0 6px rgba(16, 185, 129, 0.4);
     }
-    .slider-thumb::-moz-range-thumb {
-      width: 20px;
-      height: 20px;
-      border-radius: 50%;
-      background: #0ea5e9;
-      border: 2px solid #ffffff;
-      cursor: pointer;
-      box-shadow: 0 0 10px rgba(14, 165, 233, 0.6);
+    input[type=range]::-webkit-slider-thumb:hover {
+      background: #34d399;
+      box-shadow: 0 0 10px rgba(16, 185, 129, 0.7);
+    }
+    /* Internal console scrollbar */
+    #console-stream::-webkit-scrollbar {
+      width: 4px;
+    }
+    #console-stream::-webkit-scrollbar-track {
+      background: #0c0d0e;
+    }
+    #console-stream::-webkit-scrollbar-thumb {
+      background: #272a30;
+      border-radius: 2px;
+    }
+    .btn-tactile {
+      background: #181b1f;
+      border: 1px solid #272b32;
+      color: #a1a1aa;
+      transition: all 0.08s ease;
+    }
+    .btn-tactile:hover {
+      background: #22262d;
+      color: #ffffff;
+    }
+    .btn-tactile:active {
+      background: #111316;
+      border-color: #3f3f46;
+      transform: translateY(1px);
+    }
+    .btn-active {
+      background: #11281a !important;
+      border-color: #10b981 !important;
+      color: #34d399 !important;
+      font-weight: 700;
+    }
+    .panel-maximized {
+      position: fixed !important;
+      inset: 12px !important;
+      z-index: 50 !important;
+      width: auto !important;
+      height: auto !important;
+      max-width: none !important;
+      max-height: none !important;
+      background-color: var(--card) !important;
+      box-shadow: 0 0 40px rgba(0,0,0,0.85);
+    }
+    /* Solid Green Shapes */
+    .shape-green-pill {
+      background-color: #10b981;
+      color: #04140b;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 3px;
+    }
+    .shape-green-tag {
+      background-color: rgba(16, 185, 129, 0.15);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      color: #34d399;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 3px;
     }
   </style>
 </head>
-<body class="min-h-screen p-3 md:p-6 lg:p-8">
-  <div class="max-w-7xl mx-auto space-y-5">
+<body class="flex flex-col h-screen min-h-[580px] p-2.5 gap-2 overflow-x-hidden overflow-y-auto">
 
-    <!-- TOP BAR -->
-    <header class="panel p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <div class="w-3 h-3 rounded-full bg-emerald-400" id="status-indicator"></div>
-        <div>
-          <div class="flex items-center gap-2">
-            <h1 class="text-lg font-bold tracking-tight text-white">NodeVAYU</h1>
-            <span class="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 font-mono">Core v1.0</span>
-            <span id="conn-pill" class="text-xs px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-800">CONNECTED</span>
-          </div>
-          <p class="text-xs text-slate-400 mt-0.5">
-            24 GHz mmWave Radar (HLK-LD2450) &bull; HW-220 T/RH &bull; STM8 DRV10983 38kHz IR Link
-          </p>
-        </div>
+  <!-- 1. COMPACT FIXED HEADER -->
+  <header class="card h-12 px-4 flex items-center justify-between shrink-0">
+    <!-- Brand & Title -->
+    <div class="flex items-center gap-3">
+      <div class="flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full bg-neutral-600 transition-colors" id="status-indicator"></span>
+        <span class="font-black tracking-wider text-sm uppercase text-white font-mono">NodeVAYU</span>
+        <span class="text-[10px] text-neutral-400 font-mono tracking-widest border border-neutral-700 bg-neutral-800/60 px-1.5 py-0.5 rounded">MOD-01</span>
       </div>
-
-      <!-- CONNECTION STATUS & EXPLICIT SERIAL CONTROL (USER CONTROLLED) -->
-      <div class="flex flex-wrap items-center gap-2 text-xs">
-        <button id="btn-toggle-serial" onclick="toggleSerialConnection()" class="px-3.5 py-1.5 rounded-lg font-medium transition cursor-pointer flex items-center gap-2 border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700">
-          <span id="serial-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
-          <span id="serial-btn-label">Connect USB Serial (COM11)</span>
-        </button>
-
-        <button id="btn-toggle-demo" onclick="toggleDemoMode()" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer font-medium">
-          Demo Stream: <strong id="demo-state" class="text-slate-400">OFF</strong>
-        </button>
-      </div>
-    </header>
-
-    <!-- GRID LAYOUT -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-
-      <!-- SECTION 1: 24 GHz mmWAVE RADAR SCREEN (7 COLS) -->
-      <section class="lg:col-span-7 panel p-4 md:p-5 flex flex-col gap-4">
-        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-          <div class="flex items-center gap-2">
-            <div class="w-2 h-2 rounded-full bg-cyan-400"></div>
-            <h2 class="font-semibold text-sm md:text-base text-white tracking-wide">24 GHz mmWave Radar Spatial Field (HLK-LD2450)</h2>
-          </div>
-          <span id="target-count-badge" class="text-xs font-mono px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800">
-            0 Targets Active
-          </span>
-        </div>
-
-        <!-- RADAR CANVAS (FMCW POINT CLOUD FIELD) -->
-        <div class="w-full bg-slate-950 rounded-lg border border-slate-800 p-2 flex items-center justify-center overflow-hidden">
-          <canvas id="radarCanvas" width="560" height="380" class="w-full max-w-xl h-auto block"></canvas>
-        </div>
-
-        <!-- TARGETS TELEMETRY TABLE -->
-        <div class="border border-slate-800 rounded-lg overflow-hidden">
-          <div class="bg-slate-900/80 px-3 py-2 text-xs font-semibold text-slate-400 border-b border-slate-800 grid grid-cols-5 text-center">
-            <span>TARGET ID</span>
-            <span>DISTANCE</span>
-            <span>POSITION (X, Y)</span>
-            <span>VELOCITY</span>
-            <span>RESOLUTION</span>
-          </div>
-          <div id="target-rows" class="divide-y divide-slate-800 text-xs font-mono text-center">
-            <div class="py-3 text-slate-500">No targets currently in detection zone</div>
-          </div>
-        </div>
-      </section>
-
-      <!-- SECTION 2: ENVIRONMENTAL & SENSORS (5 COLS) -->
-      <section class="lg:col-span-5 flex flex-col gap-5">
-
-        <!-- TEMPERATURE METRIC -->
-        <div class="panel p-4 flex flex-col justify-between">
-          <div class="flex items-center justify-between text-xs text-slate-400 font-medium">
-            <span class="flex items-center gap-1.5 text-amber-400 font-semibold">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-              TEMPERATURE (HW-220 / HTU21D)
-            </span>
-            <span class="font-mono text-slate-500">Addr: 0x40 (I2C1)</span>
-          </div>
-          <div class="my-3 flex items-baseline justify-between">
-            <div>
-              <span id="val-temp" class="text-4xl md:text-5xl font-bold font-mono-num text-white">28.4</span>
-              <span class="text-xl text-slate-400 font-semibold ml-1">°C</span>
-            </div>
-            <div class="text-right">
-              <span id="val-temp-f" class="text-sm font-mono text-slate-400">83.1 °F</span>
-              <div class="text-xs text-amber-300 font-medium mt-0.5" id="lbl-temp-state">Comfort Zone</div>
-            </div>
-          </div>
-          <div class="w-full h-8">
-            <svg id="spark-temp" class="w-full h-full" viewBox="0 0 200 30" preserveAspectRatio="none">
-              <path d="M0,15 L200,15" stroke="#f59e0b" stroke-width="2" fill="none" />
-            </svg>
-          </div>
-        </div>
-
-        <!-- RELATIVE HUMIDITY METRIC -->
-        <div class="panel p-4 flex flex-col justify-between">
-          <div class="flex items-center justify-between text-xs text-slate-400 font-medium">
-            <span class="flex items-center gap-1.5 text-cyan-400 font-semibold">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"/></svg>
-              RELATIVE HUMIDITY
-            </span>
-            <span class="font-mono text-slate-500">HTU21D</span>
-          </div>
-          <div class="my-3 flex items-baseline justify-between">
-            <div>
-              <span id="val-rh" class="text-4xl md:text-5xl font-bold font-mono-num text-white">58.2</span>
-              <span class="text-xl text-slate-400 font-semibold ml-1">%</span>
-            </div>
-            <div class="text-right">
-              <div class="text-xs text-emerald-400 font-medium" id="lbl-rh-state">Optimal (40–60%)</div>
-              <div class="text-xs text-slate-400 font-mono mt-0.5">Dew Point: <strong id="val-dewpoint" class="text-slate-200">19.4°C</strong></div>
-            </div>
-          </div>
-          <div class="w-full h-8">
-            <svg id="spark-rh" class="w-full h-full" viewBox="0 0 200 30" preserveAspectRatio="none">
-              <path d="M0,15 L200,15" stroke="#0ea5e9" stroke-width="2" fill="none" />
-            </svg>
-          </div>
-        </div>
-
-        <!-- HEAT INDEX & CLIMATE INTELLIGENCE -->
-        <div class="panel p-4 bg-gradient-to-br from-slate-900 to-slate-950 flex items-center justify-between">
-          <div>
-            <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Heat Index (Apparent Temp)</div>
-            <div class="text-2xl font-bold font-mono text-white mt-1">
-              <span id="val-heat-index">30.2</span> <span class="text-sm font-normal text-slate-400">°C</span>
-            </div>
-          </div>
-          <div class="text-right text-xs text-slate-400">
-            <div>Target Comfort Speed:</div>
-            <div class="font-mono text-cyan-300 font-bold text-base mt-0.5" id="val-recommended-rpm">1050 RPM</div>
-          </div>
-        </div>
-
-      </section>
-
+      <div class="h-4 w-px bg-neutral-800 hidden sm:block"></div>
+      <span class="text-xs text-neutral-400 font-mono hidden sm:inline" id="header-conn-status">WAITING FOR HARDWARE</span>
     </div>
 
-    <!-- SECTION 3: FAN THROTTLE INDICATOR & CONTROLS -->
-    <section class="panel p-4 md:p-6 space-y-6">
-      
-      <!-- HEADER WITH LIVE READOUT -->
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
-        <div>
-          <h2 class="text-base font-bold text-white flex items-center gap-2">
-            <span>Fan Throttle & Motor Actuator</span>
-            <span id="fan-state-badge" class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700">
-              RUNNING
-            </span>
-          </h2>
-          <p class="text-xs text-slate-400 mt-0.5">TI DRV10983 3-Phase BLDC Driver &bull; 9-Bit Continuous PWM Control ($0 \dots 511$ Counts)</p>
-        </div>
-
-        <div class="flex items-center gap-4 text-right">
-          <div>
-            <div class="text-xs text-slate-400 font-medium">Motor Velocity:</div>
-            <div class="text-2xl font-bold font-mono text-white"><span id="fan-rpm">1050</span> <span class="text-xs text-slate-400">RPM</span></div>
-          </div>
-          <div class="border-l border-slate-800 pl-4">
-            <div class="text-xs text-slate-400 font-medium">Throttle Setting:</div>
-            <div class="text-2xl font-bold font-mono text-cyan-400"><span id="fan-pct">65</span>%</div>
-          </div>
-        </div>
+    <!-- Right Actions -->
+    <div class="flex items-center gap-3 text-xs">
+      <div class="font-mono text-neutral-500 text-[11px] hidden md:flex items-center gap-1.5">
+        <span>WS:</span>
+        <span id="ws-endpoint-disp" class="text-neutral-300">--</span>
       </div>
 
-      <!-- THROTTLE BAR GAUGE (0 to 100% / 0 to 511) -->
-      <div class="space-y-2">
-        <div class="flex justify-between text-xs font-mono text-slate-400">
-          <span>0 (OFF)</span>
-          <span>L1 (200)</span>
-          <span>L2 (265)</span>
-          <span>L3 (330)</span>
-          <span>L4 (395)</span>
-          <span>L5 (455)</span>
-          <span>L6 / Turbo (511)</span>
-        </div>
-        <div class="w-full bg-slate-950 h-5 rounded-md p-1 border border-slate-800 overflow-hidden relative">
-          <div id="throttle-fill-bar" class="h-full bg-gradient-to-r from-cyan-500 via-sky-400 to-emerald-400 rounded transition-all duration-200" style="width: 65%;"></div>
-        </div>
-      </div>
+      <a href="remote.html" target="_blank" class="px-3 py-1 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 font-mono text-[11px] flex items-center gap-1.5 transition">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+        <span>REMOTE (PHONE)</span>
+      </a>
 
-      <!-- ADJUSTABLE THROTTLE SLIDER & INPUT -->
-      <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center bg-slate-950/70 p-4 rounded-xl border border-slate-800">
-        <div class="md:col-span-8 flex flex-col gap-1">
-          <div class="flex justify-between text-xs font-medium text-slate-300">
-            <span>Continuous Throttle Adjustment:</span>
-            <span class="font-mono text-cyan-400" id="slider-count-display">330 counts (65%)</span>
-          </div>
-          <input id="slider-throttle" type="range" min="0" max="511" value="330" oninput="onThrottleSlider(this.value)" class="w-full accent-sky-400 slider-thumb cursor-pointer h-2 bg-slate-800 rounded-lg">
-        </div>
+      <button id="btn-demo-toggle" onclick="toggleDemoMode()" class="px-2.5 py-1 rounded border border-neutral-800 text-neutral-400 hover:text-white font-mono text-[11px] transition">
+        DEMO: <span id="demo-state">OFF</span>
+      </button>
+    </div>
+  </header>
 
-        <div class="md:col-span-4 flex items-center gap-2">
-          <input id="input-counts" type="number" min="0" max="511" value="330" class="w-28 px-3 py-1.5 rounded bg-slate-900 border border-slate-700 font-mono text-white text-sm text-center focus:outline-none focus:border-cyan-500">
-          <button onclick="applyDirectCounts()" class="px-4 py-1.5 rounded bg-cyan-600 hover:bg-cyan-500 text-white font-medium text-xs transition cursor-pointer">
-            Set Throttle
+  <!-- 2. MAIN RESIZABLE VIEWPORT -->
+  <main id="main-viewport" class="flex-1 flex flex-row gap-2 min-h-0 overflow-hidden relative">
+
+    <!-- 1. LEFT COLUMN: RECTANGULAR ROOM SPATIAL FIELD (CARTESIAN GRID) -->
+    <section id="pane-left" class="card p-3 flex flex-col justify-between min-h-0 overflow-hidden relative" style="width: 46%; min-width: 320px; max-width: 75%;">
+      <!-- Header -->
+      <div class="flex items-center justify-between border-b border-neutral-800 pb-2 shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="text-[10px] uppercase font-bold tracking-wider text-neutral-300">Room Spatial Field (Cartesian 6x4m)</span>
+          <span class="text-[10px] font-mono text-neutral-500" id="radar-frames-disp">0 frames</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="radar-badge" class="shape-green-tag text-[10px] font-mono">
+            OFFLINE
+          </span>
+          <button id="btn-expand-radar" onclick="toggleMaximizePanel('pane-left', 'btn-expand-radar')" class="btn-tactile px-2 py-0.5 rounded text-[10px] font-mono" title="Expand room field">
+            ⤢ EXPAND
           </button>
         </div>
       </div>
 
-      <!-- DISCRETE SPEED PRESETS (0 to 6) -->
-      <div>
-        <label class="block text-xs font-semibold text-slate-400 mb-2 uppercase tracking-wider">Discrete Level Presets:</label>
-        <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2">
-          <button onclick="setLevel(0)" class="py-2.5 px-3 rounded-lg border border-rose-900 bg-rose-950/30 hover:bg-rose-900/50 text-rose-300 font-mono text-xs font-bold transition cursor-pointer text-center">
-            0: OFF
-          </button>
-          <button onclick="setLevel(1)" class="py-2.5 px-3 rounded-lg border border-slate-700 bg-slate-800/60 hover:bg-slate-700 text-slate-200 font-mono text-xs font-semibold transition cursor-pointer text-center">
-            L1 (200)
-          </button>
-          <button onclick="setLevel(2)" class="py-2.5 px-3 rounded-lg border border-slate-700 bg-slate-800/60 hover:bg-slate-700 text-slate-200 font-mono text-xs font-semibold transition cursor-pointer text-center">
-            L2 (265)
-          </button>
-          <button onclick="setLevel(3)" class="py-2.5 px-3 rounded-lg border border-cyan-700 bg-cyan-950/50 hover:bg-cyan-900/60 text-cyan-200 font-mono text-xs font-bold transition cursor-pointer text-center ring-1 ring-cyan-500">
-            L3 (330)
-          </button>
-          <button onclick="setLevel(4)" class="py-2.5 px-3 rounded-lg border border-slate-700 bg-slate-800/60 hover:bg-slate-700 text-slate-200 font-mono text-xs font-semibold transition cursor-pointer text-center">
-            L4 (395)
-          </button>
-          <button onclick="setLevel(5)" class="py-2.5 px-3 rounded-lg border border-slate-700 bg-slate-800/60 hover:bg-slate-700 text-slate-200 font-mono text-xs font-semibold transition cursor-pointer text-center">
-            L5 (455)
-          </button>
-          <button onclick="setLevel(6)" class="py-2.5 px-3 rounded-lg border border-slate-700 bg-slate-800/60 hover:bg-slate-700 text-amber-300 font-mono text-xs font-bold transition cursor-pointer text-center">
-            L6 Turbo (511)
-          </button>
+      <!-- Rectangular Grid Canvas Container -->
+      <div id="radar-canvas-container" class="flex-1 flex items-center justify-center p-1 min-h-0 overflow-hidden relative">
+        <canvas id="radarCanvas" class="block rounded"></canvas>
+      </div>
+
+      <!-- Target Table -->
+      <div class="border border-neutral-800 rounded mt-1 overflow-hidden shrink-0">
+        <div class="grid grid-cols-6 text-center py-1 bg-neutral-900 text-[10px] font-mono text-neutral-400 border-b border-neutral-800">
+          <span>TGT</span>
+          <span>RADAR</span>
+          <span>FAN DIST</span>
+          <span>POS (X,Y)</span>
+          <span>SPEED</span>
+          <span>ZONE</span>
+        </div>
+        <div id="target-rows" class="text-[11px] font-mono divide-y divide-neutral-900 max-h-24 overflow-y-auto">
+          <div class="py-2.5 text-center text-neutral-500 italic text-[11px]">No active targets detected</div>
         </div>
       </div>
+    </section>
 
-      <!-- PRIMARY ACTION CONTROLS -->
-      <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3 pt-2">
-        <button onclick="sendAction('on')" class="py-3 px-4 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold text-xs tracking-wide uppercase transition cursor-pointer flex items-center justify-center gap-2 shadow-sm">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-          START / POWER ON
-        </button>
+    <!-- 2. HORIZONTAL SPLITTER BAR (DRAGGABLE LEFT/RIGHT) -->
+    <div id="h-splitter" class="hidden lg:flex w-2.5 items-center justify-center cursor-col-resize hover:bg-neutral-800 transition select-none group z-10 shrink-0 mx-0.5" title="Drag to adjust column width (Double click to reset)">
+      <div class="w-0.5 h-10 bg-neutral-700 group-hover:bg-emerald-400 rounded transition-colors"></div>
+    </div>
 
-        <button onclick="sendAction('off')" class="py-3 px-4 rounded-lg bg-rose-800 hover:bg-rose-700 text-white font-semibold text-xs tracking-wide uppercase transition cursor-pointer flex items-center justify-center gap-2 shadow-sm">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 10a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z"/></svg>
-          STOP / FAN OFF
-        </button>
+    <!-- 3. CENTER COLUMN: SENSORS + ACTUATOR + CONSOLE -->
+    <section id="pane-right" class="flex-1 flex flex-col gap-2 min-h-0 overflow-hidden pl-0 lg:pl-1">
 
-        <button onclick="sendAction('toggle')" class="py-3 px-4 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold text-xs tracking-wide uppercase transition cursor-pointer flex items-center justify-center gap-2">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
-          TOGGLE POWER
-        </button>
-
-        <button onclick="sendAction('step_up')" class="py-3 px-4 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold text-xs tracking-wide transition cursor-pointer flex items-center justify-center gap-2">
-          <span class="font-bold text-sm">+</span> STEP SPEED UP
-        </button>
-
-        <button onclick="sendAction('step_down')" class="py-3 px-4 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold text-xs tracking-wide transition cursor-pointer flex items-center justify-center gap-2">
-          <span class="font-bold text-sm">&minus;</span> STEP SPEED DOWN
-        </button>
-      </div>
-
-      <!-- HUD LIGHTING MODES SELECTOR -->
-      <div class="border-t border-slate-800 pt-4">
-        <label class="block text-xs font-semibold text-slate-400 mb-2 uppercase tracking-wider">Circular LED HUD Lighting Modes:</label>
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-          <button onclick="setLightMode(0)" class="p-2.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-300 text-xs text-left transition cursor-pointer">
-            <div class="font-semibold text-white">Mode 0</div>
-            <div class="text-[11px] text-slate-400">Diagnostic HUD</div>
-          </button>
-
-          <button onclick="setLightMode(1)" class="p-2.5 rounded-lg border border-cyan-700 bg-cyan-950/40 text-cyan-200 text-xs text-left transition cursor-pointer ring-1 ring-cyan-500">
-            <div class="font-semibold text-white">Mode 1 (Default)</div>
-            <div class="text-[11px] text-slate-400">Level Gauge (1..6)</div>
-          </button>
-
-          <button onclick="setLightMode(2)" class="p-2.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-300 text-xs text-left transition cursor-pointer">
-            <div class="font-semibold text-white">Mode 2</div>
-            <div class="text-[11px] text-slate-400">Stealth Dark</div>
-          </button>
-
-          <button onclick="setLightMode(3)" class="p-2.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-300 text-xs text-left transition cursor-pointer">
-            <div class="font-semibold text-white">Mode 3</div>
-            <div class="text-[11px] text-slate-400">Night Light Full</div>
-          </button>
-
-          <button onclick="setLightMode(4)" class="p-2.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-300 text-xs text-left transition cursor-pointer">
-            <div class="font-semibold text-white">Mode 4</div>
-            <div class="text-[11px] text-slate-400">Night Half (Triangle)</div>
-          </button>
-
-          <button onclick="setLightMode(5)" class="p-2.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-300 text-xs text-left transition cursor-pointer">
-            <div class="font-semibold text-white">Mode 5</div>
-            <div class="text-[11px] text-slate-400">Single Beacon</div>
-          </button>
-        </div>
-      </div>
-
-      <!-- 32-BIT IR FRAME & HARDWARE DIAGNOSTICS -->
-      <div class="grid grid-cols-1 md:grid-cols-12 gap-4 border-t border-slate-800 pt-4">
-        <!-- FRAME INSPECTOR (8 COLS) -->
-        <div class="md:col-span-8 bg-slate-950 p-3.5 rounded-xl border border-slate-800 font-mono text-xs">
-          <div class="text-slate-400 flex justify-between items-center mb-1">
-            <span>Last Transmitted 32-Bit Optical Packet:</span>
-            <span class="text-cyan-400 font-bold">Network Address: 0xAF</span>
+      <!-- TOP: ENVIRONMENTAL TELEMETRY CARDS -->
+      <div class="grid grid-cols-3 gap-2 shrink-0">
+        <!-- Temperature -->
+        <div class="card p-2.5 flex flex-col justify-between">
+          <div class="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-neutral-400">
+            <span>Temperature</span>
+            <span id="badge-temp-i2c" class="text-neutral-500">I2C: --</span>
           </div>
-          <div class="text-xl font-bold text-emerald-400 tracking-wider" id="disp-packet-hex">0xAF02E003</div>
-          <div class="text-slate-400 mt-2 flex flex-wrap gap-4 text-xs border-t border-slate-800/80 pt-2">
-            <span>Opcode: <strong class="text-white" id="disp-opcode">0x02</strong></span>
-            <span>Payload: <strong class="text-white" id="disp-payload">Level 3 (330)</strong></span>
-            <span>CRC-4: <strong class="text-cyan-300" id="disp-crc">0xE (Valid)</strong></span>
-            <span>Status: <strong class="text-emerald-400">ACK Confirmed</strong></span>
+          <div class="my-1 flex items-baseline justify-between">
+            <div class="flex items-baseline">
+              <span id="val-temp" class="text-2xl font-extrabold mono text-white tracking-tight">--</span>
+              <span class="text-xs font-semibold text-neutral-400 ml-1">°C</span>
+            </div>
+            <span id="val-temp-f" class="text-[11px] font-mono text-neutral-400">-- °F</span>
+          </div>
+          <div class="w-full h-5">
+            <svg id="spark-temp" class="w-full h-full" viewBox="0 0 200 24" preserveAspectRatio="none">
+              <path d="M0,12 L200,12" stroke="#262a30" stroke-width="1.5" fill="none" />
+            </svg>
           </div>
         </div>
 
-        <!-- CAMERA BURST TEST (4 COLS) -->
-        <div class="md:col-span-4 bg-slate-950 p-3.5 rounded-xl border border-slate-800 flex flex-col justify-between">
-          <div class="text-xs font-semibold text-slate-300">Optical Camera Diagnostic</div>
-          <p class="text-[11px] text-slate-400 mt-1">Emits steady 38.0 kHz PWM carrier on GPIO 16 so you can verify the IR LED with your phone camera.</p>
-          <div class="flex items-center gap-2 mt-3">
-            <button onclick="triggerCarrierBurst(3)" class="flex-1 py-1.5 px-3 rounded bg-cyan-700 hover:bg-cyan-600 text-white font-medium text-xs transition cursor-pointer">
-              Carrier 3s
-            </button>
-            <button onclick="triggerCarrierBurst(5)" class="flex-1 py-1.5 px-3 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium text-xs transition cursor-pointer">
-              Carrier 5s
-            </button>
+        <!-- Relative Humidity -->
+        <div class="card p-2.5 flex flex-col justify-between">
+          <div class="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-neutral-400">
+            <span>Humidity</span>
+            <span class="text-neutral-500">HTU21D</span>
           </div>
+          <div class="my-1 flex items-baseline justify-between">
+            <div class="flex items-baseline">
+              <span id="val-rh" class="text-2xl font-extrabold mono text-white tracking-tight">--</span>
+              <span class="text-xs font-semibold text-neutral-400 ml-1">%</span>
+            </div>
+            <span id="val-dewpoint" class="text-[11px] font-mono text-neutral-400">DP: --°C</span>
+          </div>
+          <div class="w-full h-5">
+            <svg id="spark-rh" class="w-full h-full" viewBox="0 0 200 24" preserveAspectRatio="none">
+              <path d="M0,12 L200,12" stroke="#262a30" stroke-width="1.5" fill="none" />
+            </svg>
+          </div>
+        </div>
+
+        <!-- Heat Index & Target Speed -->
+        <div class="card p-2.5 flex flex-col justify-between">
+          <div class="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-neutral-400">
+            <span>Heat Index</span>
+            <span id="hi-status-label" class="text-neutral-500">Comfort</span>
+          </div>
+          <div class="my-1 flex items-baseline justify-between">
+            <div class="flex items-baseline">
+              <span id="val-heat-index" class="text-2xl font-extrabold mono text-white tracking-tight">--</span>
+              <span class="text-xs font-semibold text-neutral-400 ml-1">°C</span>
+            </div>
+            <span class="text-[11px] font-mono text-emerald-400 font-bold" id="val-comfort-rpm">-- RPM</span>
+          </div>
+          <div class="text-[10px] font-mono text-neutral-400 truncate flex justify-between">
+            <span>Target: <span id="val-comfort-desc" class="text-neutral-300">--</span></span>
+            <span id="val-fan-dist-badge" class="text-sky-400 font-bold">-- m to fan</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- MIDDLE: BLDC MOTOR ACTUATOR & PRESETS (FLEXIBLE HEIGHT) -->
+      <div id="card-actuator" class="card p-2.5 flex flex-col gap-2 flex-1 min-h-[140px] overflow-y-auto relative">
+        <!-- Throttle Header -->
+        <div class="flex items-center justify-between text-xs border-b border-neutral-800 pb-1.5 shrink-0">
+          <div class="flex items-center gap-2">
+            <span class="shape-green-pill text-[10px] font-mono uppercase">ACTUATOR</span>
+            <span id="fan-state-badge" class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-neutral-800 text-neutral-300 border border-neutral-700">STOPPED</span>
+          </div>
+          <div class="flex items-center gap-3 font-mono text-[11px]">
+            <span>VELOCITY: <strong id="fan-rpm" class="text-white">--</strong> RPM</span>
+            <span>THROTTLE: <strong id="fan-counts" class="text-white">--</strong> / 511 (<span id="fan-pct">--</span>%)</span>
+            <span>PKT: <strong id="disp-pkt-hex" class="text-neutral-400">--</strong></span>
+          </div>
+        </div>
+
+        <!-- Continuous Slider Bar -->
+        <div class="flex items-center gap-2.5">
+          <input id="slider-throttle" type="range" min="0" max="511" value="0" oninput="onThrottlePreview(this.value)" onchange="onThrottleCommit(this.value)" class="flex-1 cursor-pointer">
+          <input id="input-counts" type="number" min="0" max="511" value="0" class="w-16 bg-neutral-900 border border-neutral-700 rounded px-1.5 py-0.5 text-center font-mono text-xs text-white focus:outline-none focus:border-emerald-500">
+          <button onclick="applyDirectCounts()" class="btn-tactile px-2.5 py-0.5 rounded text-xs font-mono font-bold">SET</button>
+        </div>
+
+        <!-- Preset Buttons 0 to 6 -->
+        <div class="grid grid-cols-7 gap-1 text-[11px] font-mono">
+          <button onclick="setLevel(0)" id="preset-0" class="btn-tactile py-1.5 rounded">0 (OFF)</button>
+          <button onclick="setLevel(1)" id="preset-1" class="btn-tactile py-1.5 rounded">L1 (200)</button>
+          <button onclick="setLevel(2)" id="preset-2" class="btn-tactile py-1.5 rounded">L2 (265)</button>
+          <button onclick="setLevel(3)" id="preset-3" class="btn-tactile py-1.5 rounded">L3 (330)</button>
+          <button onclick="setLevel(4)" id="preset-4" class="btn-tactile py-1.5 rounded">L4 (395)</button>
+          <button onclick="setLevel(5)" id="preset-5" class="btn-tactile py-1.5 rounded">L5 (455)</button>
+          <button onclick="setLevel(6)" id="preset-6" class="btn-tactile py-1.5 rounded font-bold">L6 (TURBO)</button>
+        </div>
+
+        <!-- Driver Quick Footnote -->
+        <div class="flex items-center justify-between text-[10px] font-mono text-neutral-500 border-t border-neutral-800/60 pt-1 mt-auto">
+          <span>PWM: <strong class="text-neutral-300">38 kHz IR Modulated</strong></span>
+          <span>STM8 ADDR: <strong class="text-neutral-300">0xAF</strong></span>
+          <span>STATUS: <strong class="text-emerald-400">READY</strong></span>
+        </div>
+      </div>
+
+      <!-- SPLITTER BAR (DRAGGABLE UP/DOWN) -->
+      <div id="v-splitter" class="h-2 flex items-center justify-center cursor-row-resize hover:bg-neutral-800 transition select-none group z-10 shrink-0 my-0.5" title="Drag to adjust console height (Double click to reset)">
+        <div class="h-0.5 w-14 bg-neutral-700 group-hover:bg-emerald-400 rounded transition-colors"></div>
+      </div>
+
+      <!-- BOTTOM: RAW PACKET LOG & SERIAL CONSOLE (ADJUSTABLE HEIGHT) -->
+      <div id="card-console" class="card p-2.5 flex flex-col min-h-[90px] overflow-hidden relative" style="height: 180px; flex: none;">
+        <!-- Console Toolbar -->
+        <div class="flex items-center justify-between border-b border-neutral-800 pb-1.5 mb-1.5 shrink-0">
+          <div class="flex items-center gap-2">
+            <span class="text-[10px] uppercase font-bold tracking-wider text-neutral-400">Raw Packet Console</span>
+            <span id="log-count-badge" class="text-[10px] font-mono text-neutral-500">0 msgs</span>
+          </div>
+          <div class="flex items-center gap-1.5 font-mono text-[10px]">
+            <button onclick="setLogFilter('all')" id="flt-all" class="px-2 py-0.5 rounded bg-neutral-800 text-white font-bold">ALL</button>
+            <button onclick="setLogFilter('rx')" id="flt-rx" class="px-2 py-0.5 rounded text-neutral-400 hover:text-white">RX</button>
+            <button onclick="setLogFilter('tx')" id="flt-tx" class="px-2 py-0.5 rounded text-neutral-400 hover:text-white">TX</button>
+            <button onclick="toggleAutoScroll()" id="btn-scroll" class="px-2 py-0.5 rounded text-neutral-300 border border-neutral-800">SCROLL: ON</button>
+            <button onclick="clearConsoleLog()" class="px-2 py-0.5 rounded text-neutral-400 hover:text-white">CLEAR</button>
+            <button id="btn-expand-console" onclick="toggleMaximizePanel('card-console', 'btn-expand-console')" class="btn-tactile px-2 py-0.5 rounded text-[10px]" title="Expand console view">⤢ EXPAND</button>
+          </div>
+        </div>
+
+        <!-- Terminal Viewport (Scroll confined strictly here) -->
+        <div id="console-stream" class="flex-1 font-mono text-[11px] leading-tight overflow-y-auto space-y-1 pr-1 min-h-0 bg-[#08090a] p-1.5 rounded border border-neutral-900">
+          <div class="text-neutral-500 italic">[CONSOLE] Initialized. Awaiting live WebSocket stream...</div>
         </div>
       </div>
 
     </section>
 
-  </div>
+    <!-- 4. RIGHTMOST FULL-HEIGHT VERTICAL BAR: MODEL PREDICTED SPEED (BLUE ONLY ON FILLED BAR) -->
+    <aside id="pane-model-bar" class="card w-20 md:w-24 p-2 flex flex-col justify-between items-center shrink-0 h-full relative select-none" title="AI Model Predicted Speed">
+      <!-- Top: Header & RPM (Neutral gray & white, NO BLUE) -->
+      <div class="w-full flex flex-col items-center border-b border-neutral-800 pb-1.5 shrink-0">
+        <div class="flex items-center gap-1 mb-0.5">
+          <span class="w-2 h-2 rounded-full bg-neutral-400"></span>
+          <span class="text-[9px] font-mono font-bold tracking-widest text-neutral-400 uppercase">MODEL</span>
+        </div>
+        <div class="text-center my-0.5">
+          <span id="model-pred-rpm" class="text-xl md:text-2xl font-black mono text-white tracking-tight">--</span>
+          <span class="text-[9px] font-mono text-neutral-400 block font-bold leading-none">RPM</span>
+        </div>
+        <div class="text-[10px] font-mono text-neutral-400 mt-0.5">
+          <span id="model-pred-counts" class="font-bold text-white">--</span><span class="text-neutral-500 text-[9px]"> / 511</span>
+        </div>
+      </div>
 
-  <!-- CLIENT LOGIC & DATA STREAM -->
+      <!-- Center: Full-Height Vertical Gauge Slider Track -->
+      <div class="flex-1 w-full my-1.5 flex items-center justify-center gap-1.5 min-h-[140px] relative">
+        <!-- Left Level Labels (Neutral gray, NO BLUE) -->
+        <div class="flex flex-col justify-between h-full text-[9px] font-mono text-neutral-500 select-none py-1">
+          <span>L6</span>
+          <span>L5</span>
+          <span>L4</span>
+          <span>L3</span>
+          <span>L2</span>
+          <span>L1</span>
+          <span>0</span>
+        </div>
+
+        <!-- Vertical Slider Track (Dark neutral, NO BLUE) -->
+        <div class="w-5 md:w-6 h-full bg-[#181b1f] border border-neutral-700 rounded flex flex-col justify-end p-0.5 relative overflow-hidden">
+          <!-- Blue Fill Level: BLUE ONLY APPEARS HERE -->
+          <div id="model-slider-fill" class="w-full rounded-sm bg-[#0284c7] transition-all duration-150" style="height: 0%;"></div>
+          <!-- Thumb Marker (Clean white line, NO BLUE) -->
+          <div id="model-slider-thumb" class="absolute left-1/2 -translate-x-1/2 w-7 md:w-8 h-2 bg-white border border-neutral-300 rounded-sm pointer-events-none transition-all duration-150" style="bottom: 0%;"></div>
+        </div>
+
+        <!-- Right Counts Scale (Neutral gray, NO BLUE) -->
+        <div class="flex flex-col justify-between h-full text-[9px] font-mono text-neutral-400 select-none py-1">
+          <span>511</span>
+          <span>455</span>
+          <span>395</span>
+          <span>330</span>
+          <span>265</span>
+          <span>200</span>
+          <span>0</span>
+        </div>
+      </div>
+
+      <!-- Bottom: Target Badge (Neutral dark badge, NO BLUE) -->
+      <div class="w-full shrink-0 border-t border-neutral-800 pt-1.5 text-center">
+        <span class="border border-neutral-700 bg-neutral-800/80 text-neutral-300 text-[9px] font-mono font-bold px-1.5 py-0.5 rounded uppercase tracking-wider block">
+          TARGET
+        </span>
+      </div>
+    </aside>
+
+  </main>
+
+  <!-- CLIENT SCRIPT -->
   <script>
     // =========================================================================
-    // STATE & CONFIGURATION
+    // STATE & BUFFERS (ZERO FAKE/DUMMY NUMBERS BY DEFAULT)
     // =========================================================================
-    let demoModeActive = false;
-    let pollInterval = null;
-    let currentCounts = 330;
-    let currentLevel = 3;
-    let currentMode = 1;
+    let ws = null;
+    let wsUrl = "";
+    let reconnectTimer = null;
+    let autoScrollActive = true;
+    let activeFilter = 'all';
+    let totalMessages = 0;
+    let demoMode = false;
+    let demoTimer = null;
 
-    let tempHistory = [28.2, 28.3, 28.4, 28.5, 28.4, 28.4, 28.5, 28.6, 28.5, 28.4, 28.4, 28.5];
-    let rhHistory = [58.0, 58.1, 58.3, 58.2, 58.0, 58.2, 58.4, 58.3, 58.2, 58.1, 58.2, 58.2];
+    let tempHistory = [];
+    let rhHistory = [];
+
+    let currentModelSpeed = 0;
+    let currentModelRpm = 0;
+    let lastUserThrottleTime = 0;
 
     const radarCanvas = document.getElementById('radarCanvas');
     const ctx = radarCanvas.getContext('2d');
+    const consoleStream = document.getElementById('console-stream');
 
     // =========================================================================
-    // 24 GHz mmWAVE RADAR RENDERING (FMCW POINT CLOUD, NO ROTATING SWEEP)
+    // WEBSOCKET LOGIC
     // =========================================================================
-    function drawRadarField(targets = []) {
-      const w = radarCanvas.width;
-      const h = radarCanvas.height;
+    function getWsUrl() {
+      const host = window.location.host;
+      if (host && window.location.protocol.startsWith('http')) {
+        return `ws://${host}/ws`;
+      }
+      return `ws://${window.location.hostname || 'localhost'}:8000/ws`;
+    }
 
-      // Clear dark background
-      ctx.fillStyle = '#030712';
-      ctx.fillRect(0, 0, w, h);
+    function initWebSocket() {
+      if (reconnectTimer) clearTimeout(reconnectTimer);
 
-      // Sensor origin at bottom center
-      const originX = w / 2;
-      const originY = h - 25;
-      const maxRadius = h - 50; // maps to 6.0 meters
-      const maxDistM = 6.0;
+      wsUrl = getWsUrl();
+      document.getElementById('ws-endpoint-disp').innerText = wsUrl;
 
-      // 1. Draw FOV Arc (+/- 60 degrees from normal)
-      const fovAngle = (60 * Math.PI) / 180;
-      ctx.beginPath();
-      ctx.moveTo(originX, originY);
-      ctx.arc(originX, originY, maxRadius, -Math.PI / 2 - fovAngle, -Math.PI / 2 + fovAngle, false);
-      ctx.closePath();
-      ctx.fillStyle = '#061021';
-      ctx.fill();
-      ctx.strokeStyle = '#1e293b';
-      ctx.lineWidth = 1;
-      ctx.stroke();
+      try {
+        ws = new WebSocket(wsUrl);
 
-      // 2. Draw Distance Range Arcs (1m to 6m)
-      ctx.fillStyle = '#64748b';
-      ctx.font = '10px ui-monospace, monospace';
-      ctx.textAlign = 'center';
+        ws.onopen = () => {
+          setHardwareStatus(true, "HARDWARE LINKED");
+          logMessage("sys", `Connected to ${wsUrl}`);
+        };
 
-      for (let m = 1; m <= 6; m++) {
-        const r = (m / maxDistM) * maxRadius;
-        ctx.beginPath();
-        ctx.arc(originX, originY, r, -Math.PI / 2 - fovAngle, -Math.PI / 2 + fovAngle, false);
-        ctx.strokeStyle = (m % 2 === 0) ? '#334155' : '#1e293b';
-        ctx.lineWidth = (m % 2 === 0) ? 1.2 : 0.8;
-        ctx.stroke();
+        ws.onmessage = (event) => {
+          const raw = event.data;
+          try {
+            const data = JSON.parse(raw);
+            if (data.type === 'raw') {
+              if (data.line && !data.line.startsWith('=')) {
+                logMessage("rx", data.line);
+              }
+              return;
+            }
+            logMessage("rx", raw);
+            applyTelemetry(data);
+          } catch (e) {
+            logMessage("rx", raw);
+          }
+        };
 
-        // Label on central axis
-        ctx.fillText(`${m}m`, originX, originY - r - 3);
+        ws.onclose = () => {
+          setHardwareStatus(false, "DISCONNECTED");
+          reconnectTimer = setTimeout(initWebSocket, 2000);
+        };
+
+        ws.onerror = () => {
+          ws.close();
+        };
+      } catch (err) {
+        setHardwareStatus(false, "ERROR");
+        reconnectTimer = setTimeout(initWebSocket, 3000);
+      }
+    }
+
+    function setHardwareStatus(online, text) {
+      const ind = document.getElementById('status-indicator');
+      const label = document.getElementById('header-conn-status');
+
+      if (online) {
+        ind.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#10b981]";
+        label.innerText = text || "ONLINE";
+        label.className = "text-xs font-mono text-emerald-400 font-bold";
+      } else {
+        ind.className = "w-2.5 h-2.5 rounded-full bg-neutral-600";
+        label.innerText = text || "OFFLINE";
+        label.className = "text-xs font-mono text-neutral-400";
+      }
+    }
+
+    function sendCommand(cmd, val = "") {
+      const payload = { type: "command", cmd, val };
+      const raw = JSON.stringify(payload);
+
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(raw);
+        logMessage("tx", raw);
+      } else {
+        logMessage("tx", `[OFFLINE] ${raw}`);
+      }
+    }
+
+    // =========================================================================
+    // CONSOLE LOGGER
+    // =========================================================================
+    function getClockTime() {
+      const d = new Date();
+      return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}.${String(d.getMilliseconds()).padStart(3,'0')}`;
+    }
+
+    function logMessage(dir, text) {
+      totalMessages++;
+      document.getElementById('log-count-badge').innerText = `${totalMessages} msgs`;
+
+      const line = document.createElement('div');
+      line.className = `flex gap-2 log-item log-${dir}`;
+
+      let tagClass = "text-neutral-500 font-bold";
+      let tag = "[SYS]";
+
+      if (dir === 'rx') {
+        tagClass = "text-emerald-400 font-bold";
+        tag = "[RX]";
+      } else if (dir === 'tx') {
+        tagClass = "text-sky-400 font-bold";
+        tag = "[TX]";
       }
 
-      // 3. Radial Angle Lines (-60, -30, 0, +30, +60 deg)
-      const angles = [-60, -30, 0, 30, 60];
-      angles.forEach(deg => {
-        const rad = ((deg - 90) * Math.PI) / 180;
-        ctx.beginPath();
-        ctx.moveTo(originX, originY);
-        ctx.lineTo(originX + Math.cos(rad) * maxRadius, originY + Math.sin(rad) * maxRadius);
-        ctx.strokeStyle = '#1e293b'; // Uniform subtle grid line
-        ctx.lineWidth = 1;
-        ctx.stroke();
+      if (activeFilter === 'rx' && dir !== 'rx') line.style.display = 'none';
+      if (activeFilter === 'tx' && dir !== 'tx') line.style.display = 'none';
 
-        const labelX = originX + Math.cos(rad) * (maxRadius + 14);
-        const labelY = originY + Math.sin(rad) * (maxRadius + 14);
-        ctx.fillText(`${deg > 0 ? '+' : ''}${deg}°`, labelX, labelY);
+      line.innerHTML = `
+        <span class="text-neutral-600 select-none shrink-0">${getClockTime()}</span>
+        <span class="${tagClass} shrink-0">${tag}</span>
+        <span class="text-neutral-300 break-all select-all font-mono">${escapeHtml(text)}</span>
+      `;
+
+      consoleStream.appendChild(line);
+
+      if (consoleStream.childElementCount > 250) {
+        consoleStream.removeChild(consoleStream.firstElementChild);
+      }
+
+      if (autoScrollActive) {
+        consoleStream.scrollTop = consoleStream.scrollHeight;
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function setLogFilter(filter) {
+      activeFilter = filter;
+      document.getElementById('flt-all').className = filter === 'all' ? "px-2 py-0.5 rounded bg-neutral-800 text-white font-bold" : "px-2 py-0.5 rounded text-neutral-400 hover:text-white";
+      document.getElementById('flt-rx').className = filter === 'rx' ? "px-2 py-0.5 rounded bg-neutral-800 text-emerald-300 font-bold" : "px-2 py-0.5 rounded text-neutral-400 hover:text-white";
+      document.getElementById('flt-tx').className = filter === 'tx' ? "px-2 py-0.5 rounded bg-neutral-800 text-sky-300 font-bold" : "px-2 py-0.5 rounded text-neutral-400 hover:text-white";
+
+      const items = consoleStream.getElementsByClassName('log-item');
+      for (let i = 0; i < items.length; i++) {
+        const el = items[i];
+        if (filter === 'all') el.style.display = 'flex';
+        else if (filter === 'rx') el.style.display = el.classList.contains('log-rx') ? 'flex' : 'none';
+        else if (filter === 'tx') el.style.display = el.classList.contains('log-tx') ? 'flex' : 'none';
+      }
+    }
+
+    function toggleAutoScroll() {
+      autoScrollActive = !autoScrollActive;
+      const b = document.getElementById('btn-scroll');
+      b.innerText = `SCROLL: ${autoScrollActive ? 'ON' : 'OFF'}`;
+      b.className = `px-2 py-0.5 rounded border border-neutral-800 ${autoScrollActive ? 'text-neutral-200' : 'text-neutral-500'}`;
+    }
+
+    function clearConsoleLog() {
+      consoleStream.innerHTML = '<div class="text-neutral-600 italic">[CLEARED]</div>';
+      totalMessages = 0;
+      document.getElementById('log-count-badge').innerText = "0 msgs";
+    }
+
+    // =========================================================================
+    // TELEMETRY CONSUMER
+    // =========================================================================
+    function applyTelemetry(data) {
+      // 1. Temperature & Humidity
+      const t = (data.temp !== undefined && data.temp !== null) ? data.temp : (data.env ? data.env.temp_c : null);
+      const rh = (data.rh !== undefined && data.rh !== null) ? data.rh : (data.env ? data.env.rh_pct : null);
+      const hi = (data.heat_index !== undefined && data.heat_index !== null) ? data.heat_index : (data.env ? data.env.heat_index_c : null);
+
+      if (t !== null) {
+        document.getElementById('val-temp').innerText = Number(t).toFixed(1);
+        document.getElementById('val-temp-f').innerText = ((t * 9/5) + 32).toFixed(1) + ' °F';
+        document.getElementById('badge-temp-i2c').className = "text-emerald-400 text-[10px] font-bold";
+        document.getElementById('badge-temp-i2c').innerText = "I2C: 0x40 OK";
+
+        tempHistory.push(t);
+        if (tempHistory.length > 20) tempHistory.shift();
+        drawSparkline('spark-temp', tempHistory, '#10b981');
+      }
+
+      if (rh !== null) {
+        document.getElementById('val-rh').innerText = Number(rh).toFixed(1);
+        rhHistory.push(rh);
+        if (rhHistory.length > 20) rhHistory.shift();
+        drawSparkline('spark-rh', rhHistory, '#34d399');
+
+        if (t !== null) {
+          const b = 17.625;
+          const c = 243.04;
+          const gamma = (b * t / (c + t)) + Math.log(Math.max(0.01, rh / 100.0));
+          const dp = (c * gamma) / (b - gamma);
+          document.getElementById('val-dewpoint').innerText = `DP: ${dp.toFixed(1)}°C`;
+        }
+      }
+
+      if (hi !== null) {
+        document.getElementById('val-heat-index').innerText = Number(hi).toFixed(1);
+        const rpmEl = document.getElementById('val-comfort-rpm');
+        const descEl = document.getElementById('val-comfort-desc');
+        if (hi > 34) {
+          rpmEl.innerText = "1350 RPM";
+          descEl.innerText = "Level 5 (High)";
+        } else if (hi > 30) {
+          rpmEl.innerText = "1050 RPM";
+          descEl.innerText = "Level 3 (Comfort)";
+        } else if (hi > 26) {
+          rpmEl.innerText = "900 RPM";
+          descEl.innerText = "Level 2 (Low-Med)";
+        } else {
+          rpmEl.innerText = "650 RPM";
+          descEl.innerText = "Level 1 (Breeze)";
+        }
+      }
+
+      // 2. Room Spatial Field
+      let targets = [];
+      if (Array.isArray(data.targets)) {
+        targets = data.targets;
+      } else if (data.radar && Array.isArray(data.radar.targets)) {
+        targets = data.radar.targets;
+      }
+
+      // Update model-defined spatial settings (fan location & zone polygon)
+      if (data.fan_location && typeof data.fan_location.x === 'number' && typeof data.fan_location.y === 'number') {
+        fanLocation = data.fan_location;
+      }
+      if (Array.isArray(data.zone_polygon)) {
+        zonePolygon = data.zone_polygon;
+      }
+
+      const rObj = data.radar || {};
+      const rConnected = (rObj.connected !== undefined) ? rObj.connected : (targets.length > 0 || demoMode);
+      const frames = rObj.total_frames !== undefined ? rObj.total_frames : 0;
+      if (rConnected) {
+        lastRadarPacketTime = Date.now();
+      }
+
+      // Calculate zone occupancy and closest fan distance across targets
+      let inZoneCount = 0;
+      let minFanDist = null;
+      targets.forEach(tgt => {
+        const rawX = tgt.x !== undefined ? tgt.x : tgt.x_mm;
+        const rawY = tgt.y !== undefined ? tgt.y : tgt.y_mm;
+        const x_m = Math.abs(rawX) > 20 ? (rawX / 1000.0) : Number(rawX);
+        const y_m = Math.abs(rawY) > 20 ? (rawY / 1000.0) : Number(rawY);
+        const x_room = -x_m;
+        const y_room = y_m;
+        if (isPointInPolygon(x_room, y_room, zonePolygon)) {
+          inZoneCount++;
+          const dFan = Math.hypot(x_room - fanLocation.x, y_room - fanLocation.y);
+          if (minFanDist === null || dFan < minFanDist) minFanDist = dFan;
+        }
       });
 
-      // 4. Sensor Origin Marker (Muted hardware base)
-      ctx.beginPath();
-      ctx.arc(originX, originY, 4, 0, Math.PI * 2);
-      ctx.fillStyle = '#475569';
-      ctx.fill();
+      // Update distance to fan in comfort card
+      const distBadge = document.getElementById('val-fan-dist-badge');
+      if (distBadge) {
+        const activeDist = (data.target_fan_dist !== undefined && data.target_fan_dist !== null)
+          ? data.target_fan_dist
+          : (inZoneCount > 0 ? minFanDist : null);
+        if (activeDist !== null) {
+          distBadge.innerText = `${Number(activeDist).toFixed(2)}m to fan`;
+          distBadge.className = "text-sky-400 font-bold";
+        } else if (targets.length === 0 || inZoneCount === 0) {
+          distBadge.innerText = "Zone Clear";
+          distBadge.className = "text-neutral-500 font-medium";
+        } else {
+          distBadge.innerText = "-- m to fan";
+          distBadge.className = "text-neutral-500 font-medium";
+        }
+      }
 
-      // 5. Draw Targets (Sharp FMCW Points, Velocity Vectors, & Distance Labels)
-      targets.forEach(tgt => {
-        const x_m = tgt.x_mm / 1000.0;
-        const y_m = tgt.y_mm / 1000.0;
-        const dist_m = tgt.dist_m || Math.sqrt(x_m * x_m + y_m * y_m);
-        const radius = (dist_m / maxDistM) * maxRadius;
-        const theta = Math.atan2(x_m, y_m); // relative to boresight
+      document.getElementById('radar-frames-disp').innerText = `${frames} frames`;
+      const badge = document.getElementById('radar-badge');
 
-        const px = originX + Math.sin(theta) * radius;
-        const py = originY - Math.cos(theta) * radius;
+      if (!rConnected && !demoMode) {
+        badge.className = "text-[10px] font-mono px-2 py-0.5 rounded bg-neutral-900 text-neutral-400 border border-neutral-800";
+        badge.innerText = "OFFLINE (NO UART)";
+      } else if (targets.length === 0) {
+        badge.className = "text-[10px] font-mono px-2 py-0.5 rounded bg-neutral-800 text-neutral-300 border border-neutral-700";
+        badge.innerText = "ZONE CLEAR";
+      } else if (inZoneCount > 0) {
+        badge.className = "shape-green-pill text-[10px] font-mono";
+        badge.innerText = `${inZoneCount} IN ZONE (${minFanDist.toFixed(2)}m)`;
+      } else {
+        badge.className = "text-[10px] font-mono px-2 py-0.5 rounded bg-amber-950/60 text-amber-300 border border-amber-800/80";
+        badge.innerText = `${targets.length} OUTSIDE ZONE`;
+      }
 
-        // Target outer glow
+      renderRoomGrid(targets, rConnected);
+      renderTargetTable(targets, rConnected);
+
+      // 3. AI Model Predicted Speed (Rightmost Vertical Slider)
+      if (data.model_predicted_speed !== undefined) {
+        updateModelPredictedVisuals(data.model_predicted_speed, data.model_predicted_rpm);
+      }
+
+      // 4. Fan Actuator
+      const isRecentUserThrottle = (Date.now() - lastUserThrottleTime < 3000);
+      const fan = data.fan || {};
+      if (fan.counts !== undefined) {
+        const counts = fan.counts;
+        const rpm = fan.rpm !== undefined ? fan.rpm : Math.round((counts * 1450) / 511);
+        const pct = Math.round((counts * 100) / 511);
+
+        document.getElementById('fan-rpm').innerText = counts === 0 ? "0" : rpm;
+        document.getElementById('fan-counts').innerText = counts;
+        document.getElementById('fan-pct').innerText = pct;
+        if (!isRecentUserThrottle) {
+          document.getElementById('slider-throttle').value = counts;
+          document.getElementById('input-counts').value = counts;
+        }
+
+        const pwrBadge = document.getElementById('fan-state-badge');
+        if (counts > 0) {
+          pwrBadge.className = "shape-green-pill text-[10px] font-mono";
+          pwrBadge.innerText = counts >= 500 ? "TURBO" : "RUNNING";
+        } else {
+          pwrBadge.className = "text-[10px] font-mono px-1.5 py-0.2 rounded bg-neutral-900 text-neutral-400 border border-neutral-800";
+          pwrBadge.innerText = "STOPPED";
+        }
+
+        // Highlight preset buttons
+        const lvl = fan.level !== undefined ? fan.level : 0;
+        for (let i = 0; i <= 6; i++) {
+          const b = document.getElementById(`preset-${i}`);
+          if (b) {
+            b.className = (i === lvl) ? "btn-tactile py-1.5 rounded btn-active" : "btn-tactile py-1.5 rounded";
+          }
+        }
+      }
+
+      if (fan.last_pkt || fan.last_packet) {
+        document.getElementById('disp-pkt-hex').innerText = fan.last_pkt || fan.last_packet;
+      }
+    }
+
+    // =========================================================================
+    // VERTICAL BAR (BLUE ONLY ON FILLED BAR)
+    // =========================================================================
+    function updateModelPredictedVisuals(counts, rpm) {
+      if (counts === undefined || counts === null) return;
+      currentModelSpeed = Math.max(0, Math.min(511, counts));
+      currentModelRpm = (rpm !== undefined && rpm !== null) ? rpm : Math.round((currentModelSpeed * 1450) / 511);
+
+      document.getElementById('model-pred-counts').innerText = currentModelSpeed;
+      document.getElementById('model-pred-rpm').innerText = currentModelSpeed === 0 ? "0" : currentModelRpm;
+
+      const fillPct = Math.round((currentModelSpeed / 511.0) * 100);
+      document.getElementById('model-slider-fill').style.height = `${fillPct}%`;
+      document.getElementById('model-slider-thumb').style.bottom = `${fillPct}%`;
+    }
+
+    // =========================================================================
+    // RECTANGULAR ROOM SPATIAL FIELD (CARTESIAN GRID + SENSOR ON TOP + BLUE CENTER)
+    // =========================================================================
+    let fanLocation = { x: 0.0, y: 3.0 };
+    let zonePolygon = [];
+    let lastTargets = [];
+    let lastRadarConnected = false;
+    let lastRadarPacketTime = 0;
+
+    // Stale target watchdog: clears graphic if sensor frames cease
+    setInterval(() => {
+      if (!demoMode && lastTargets.length > 0 && lastRadarPacketTime > 0 && (Date.now() - lastRadarPacketTime > 1800)) {
+        lastTargets = [];
+        renderRoomGrid([], lastRadarConnected);
+        renderTargetTable([], lastRadarConnected);
+        const badge = document.getElementById('radar-badge');
+        if (badge && lastRadarConnected) {
+          badge.className = "text-[10px] font-mono px-2 py-0.5 rounded bg-neutral-800 text-neutral-300 border border-neutral-700";
+          badge.innerText = "ZONE CLEAR";
+        }
+      }
+    }, 400);
+
+    function isPointInPolygon(x, y, poly) {
+      if (!poly || poly.length < 3) return true;
+      let inside = false;
+      const n = poly.length;
+      let p1x = poly[0][0], p1y = poly[0][1];
+      for (let i = 0; i <= n; i++) {
+        const p2x = poly[i % n][0], p2y = poly[i % n][1];
+        if (y > Math.min(p1y, p2y)) {
+          if (y <= Math.max(p1y, p2y)) {
+            if (x <= Math.max(p1x, p2x)) {
+              let xinters = p1x;
+              if (p1y !== p2y) {
+                xinters = (y - p1y) * (p2x - p1x) / (p2y - p1y) + p1x;
+              }
+              if (p1x === p2x || x <= xinters) {
+                inside = !inside;
+              }
+            }
+          }
+        }
+        p1x = p2x;
+        p1y = p2y;
+      }
+      return inside;
+    }
+
+    function autoResizeRadarCanvas() {
+      const container = document.getElementById('radar-canvas-container');
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      const cw = Math.floor(rect.width);
+      const ch = Math.floor(rect.height);
+      if (cw > 30 && ch > 30 && (radarCanvas.width !== cw || radarCanvas.height !== ch)) {
+        radarCanvas.width = cw;
+        radarCanvas.height = ch;
+        renderRoomGrid(lastTargets, lastRadarConnected);
+      }
+    }
+
+    function renderRoomGrid(targets = [], isConnected = false) {
+      lastTargets = targets;
+      lastRadarConnected = isConnected;
+
+      const w = radarCanvas.width;
+      const h = radarCanvas.height;
+      if (w <= 0 || h <= 0) return;
+
+      // Deep matte canvas background
+      ctx.fillStyle = '#0f1012';
+      ctx.fillRect(0, 0, w, h);
+
+      // Grid geometry: 6 meters wide (-3m to +3m), 4 meters deep (0 to 4m)
+      const padX = 35;
+      const padTop = 32;
+      const padBottom = 26;
+      const availW = Math.max(20, w - padX * 2);
+      const availH = Math.max(20, h - padTop - padBottom);
+
+      // Maintain 1:1 isometric XY proportions (6m wide : 4m deep)
+      const pxPerMeter = Math.min(availW / 6.0, availH / 4.0);
+      const gridW = 6.0 * pxPerMeter;
+      const gridH = 4.0 * pxPerMeter;
+      const startX = Math.round((w - gridW) / 2);
+      const startY = padTop + Math.round((availH - gridH) / 2);
+      const sensorX = startX + gridW / 2;
+      const sensorY = startY;
+      const roomCenterY = startY + gridH / 2;
+
+      // 1. Room Rectangle Floor Area
+      ctx.fillStyle = '#121417';
+      ctx.fillRect(startX, startY, gridW, gridH);
+      ctx.strokeStyle = '#272b32';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(startX, startY, gridW, gridH);
+
+      // 2. Cartesian Grid Lines
+      ctx.font = '10px ui-monospace, monospace';
+
+      // Vertical lateral lines (-3m, -2m, -1m, 0m, +1m, +2m, +3m)
+      for (let m = -3; m <= 3; m++) {
+        const gx = sensorX + m * pxPerMeter;
         ctx.beginPath();
-        ctx.arc(px, py, 11, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(14, 165, 233, 0.25)';
-        ctx.fill();
-
-        // Target solid dot
-        ctx.beginPath();
-        ctx.arc(px, py, 5, 0, Math.PI * 2);
-        ctx.fillStyle = '#38bdf8';
-        ctx.fill();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.5;
+        ctx.moveTo(gx, startY);
+        ctx.lineTo(gx, startY + gridH);
+        ctx.strokeStyle = (m === 0) ? '#383e48' : '#1d2127';
+        ctx.lineWidth = (m === 0) ? 1.5 : 1;
         ctx.stroke();
 
-        // Label box
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '11px ui-monospace, monospace';
-        ctx.textAlign = 'left';
-        ctx.fillText(`Target #${tgt.id} (${dist_m.toFixed(2)}m)`, px + 9, py - 6);
+        // X-axis numeric labels at bottom
+        ctx.fillStyle = (m === 0) ? '#d4d4d8' : '#71767e';
+        ctx.textAlign = 'center';
+        const label = (m === 0) ? '0m' : (m > 0 ? `+${m}m` : `${m}m`);
+        ctx.fillText(label, gx, startY + gridH + 15);
+      }
 
-        // Velocity Arrow (approaching = green towards origin; receding = amber away)
-        if (tgt.speed_cms && Math.abs(tgt.speed_cms) > 1) {
-          const v_len = Math.max(10, Math.min(45, Math.abs(tgt.speed_cms) * 0.8));
-          const v_angle = theta + (tgt.speed_cms < 0 ? Math.PI : 0);
+      // Horizontal depth lines (0m to 4m)
+      for (let d = 0; d <= 4; d++) {
+        const gy = startY + d * pxPerMeter;
+        ctx.beginPath();
+        ctx.moveTo(startX, gy);
+        ctx.lineTo(startX + gridW, gy);
+        ctx.strokeStyle = (d === 2) ? '#283548' : '#1d2127';
+        ctx.lineWidth = (d === 2) ? 1.2 : 1;
+        ctx.stroke();
+
+        // Y-axis numeric labels on the left
+        if (d > 0) {
+          ctx.fillStyle = (d === 2) ? '#38bdf8' : '#71767e';
+          ctx.textAlign = 'right';
+          ctx.fillText(`${d}m`, startX - 8, gy + 3);
+        }
+      }
+
+      // 2.5 CUSTOM ACTIVE ZONE POLYGON (DEFINED IN model.py)
+      if (zonePolygon && zonePolygon.length >= 3) {
+        ctx.save();
+        ctx.beginPath();
+        zonePolygon.forEach((pt, idx) => {
+          const zx = pt[0];
+          const zy = pt[1];
+          const zPx = sensorX + zx * pxPerMeter;
+          const zPy = startY + zy * pxPerMeter;
+          if (idx === 0) ctx.moveTo(zPx, zPy);
+          else ctx.lineTo(zPx, zPy);
+        });
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(14, 165, 233, 0.08)'; // Semi-transparent sky blue fill
+        ctx.fill();
+        ctx.strokeStyle = '#0284c7'; // Dashed sky blue border
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.stroke();
+
+        // Vertex pips
+        ctx.setLineDash([]);
+        zonePolygon.forEach(pt => {
+          const zPx = sensorX + pt[0] * pxPerMeter;
+          const zPy = startY + pt[1] * pxPerMeter;
+          ctx.beginPath();
+          ctx.arc(zPx, zPy, 2.5, 0, Math.PI * 2);
+          ctx.fillStyle = '#38bdf8';
+          ctx.fill();
+        });
+
+        // Label above first vertex
+        const labelPx = sensorX + zonePolygon[0][0] * pxPerMeter;
+        const labelPy = startY + zonePolygon[0][1] * pxPerMeter;
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = 'bold 9px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('COMFORT ZONE', labelPx, Math.max(startY + 12, labelPy - 6));
+        ctx.restore();
+      }
+
+      // 3. FAN LOCATION (SPECIFIED IN model.py, MARKED BLUE)
+      const fanX = sensorX + fanLocation.x * pxPerMeter;
+      const fanY = startY + fanLocation.y * pxPerMeter;
+
+      ctx.save();
+      // Blue reference ring
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.arc(fanX, fanY, 14, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Blue crosshairs
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(fanX - 8, fanY);
+      ctx.lineTo(fanX + 8, fanY);
+      ctx.moveTo(fanX, fanY - 8);
+      ctx.lineTo(fanX, fanY + 8);
+      ctx.stroke();
+
+      // Blue center dot
+      ctx.beginPath();
+      ctx.arc(fanX, fanY, 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#38bdf8';
+      ctx.shadowColor = '#38bdf8';
+      ctx.shadowBlur = 6;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      // Blue label
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 9px ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      const fanLabel = (fanLocation.x === 0 && fanLocation.y === 3.0)
+        ? 'FAN (ROOM CENTER)'
+        : `FAN (${fanLocation.x >= 0 ? '+' : ''}${fanLocation.x.toFixed(1)}m, ${fanLocation.y.toFixed(1)}m)`;
+      ctx.fillText(fanLabel, fanX, Math.min(startY + gridH - 6, fanY + 25));
+      ctx.restore();
+
+      // 4. SENSOR AT TOP MIDDLE (MOUNTED AT 0, 0)
+      ctx.fillStyle = '#1c2026';
+      ctx.strokeStyle = '#374151';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(sensorX - 44, sensorY - 18, 88, 18);
+      ctx.fillRect(sensorX - 44, sensorY - 18, 88, 18);
+
+      // Sensor indicator dot
+      ctx.beginPath();
+      ctx.arc(sensorX - 30, sensorY - 9, 3, 0, Math.PI * 2);
+      ctx.fillStyle = isConnected ? '#10b981' : '#71767e';
+      ctx.fill();
+
+      // Sensor label
+      ctx.fillStyle = '#f4f4f5';
+      ctx.font = 'bold 9px ui-sans-serif, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('SENSOR (0,0)', sensorX - 22, sensorY - 6);
+
+      // 5. Offline Message (if not connected)
+      if (!isConnected && !demoMode) {
+        const bw = Math.min(320, w - 24);
+        const bh = 54;
+        const boxX = sensorX - bw / 2;
+        const boxY = roomCenterY - bh / 2;
+
+        ctx.fillStyle = 'rgba(12, 13, 14, 0.92)';
+        ctx.fillRect(boxX, boxY, bw, bh);
+        ctx.strokeStyle = '#3f3f46';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(boxX, boxY, bw, bh);
+
+        ctx.fillStyle = '#e4e4e7';
+        ctx.font = 'bold 11px ui-sans-serif, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('RADAR SENSOR OFFLINE (NO UART FRAMES)', sensorX, boxY + 22);
+
+        ctx.fillStyle = '#71717a';
+        ctx.font = '10px ui-monospace, monospace';
+        ctx.fillText('Listening on UART0 GP29 @ 256,000 bps', sensorX, boxY + 40);
+        return;
+      }
+
+      // 6. TARGETS PLOTTING: LEADER LINE TO FAN + UNCERTAINTY CIRCLE + POINT + VELOCITY VECTOR
+      targets.forEach(tgt => {
+        const raw_x_m = (tgt.x !== undefined ? tgt.x : tgt.x_mm);
+        const x_m = Math.abs(raw_x_m) > 20 ? (raw_x_m / 1000.0) : Number(raw_x_m);
+        const raw_y_m = (tgt.y !== undefined ? tgt.y : tgt.y_mm);
+        const y_m = Math.abs(raw_y_m) > 20 ? (raw_y_m / 1000.0) : Number(raw_y_m);
+        const x_room = -x_m; // Flip X coordinate: x = -x
+        const y_room = y_m;
+
+        // Map X [-3m, +3m] and Y [0m, 4m] to canvas pixels with exact 1:1 isometric scaling
+        const px = sensorX + x_room * pxPerMeter;
+        const py = startY + y_room * pxPerMeter;
+
+        const inZone = isPointInPolygon(x_room, y_room, zonePolygon);
+        const distToFan = Math.hypot(x_room - fanLocation.x, y_room - fanLocation.y);
+
+        // Leader line connecting Fan to Target (if inside comfort zone)
+        if (inZone) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(fanX, fanY);
+          ctx.lineTo(px, py);
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([4, 4]);
+          ctx.stroke();
+
+          // Distance Pill Badge on the connection line
+          const midX = (fanX + px) / 2;
+          const midY = (fanY + py) / 2;
+          const distLabel = `${distToFan.toFixed(2)}m`;
+          ctx.font = 'bold 9px ui-monospace, monospace';
+          const textW = ctx.measureText(distLabel).width;
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.90)';
+          ctx.fillRect(midX - textW / 2 - 4, midY - 7, textW + 8, 14);
+          ctx.strokeStyle = '#0284c7';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([]);
+          ctx.strokeRect(midX - textW / 2 - 4, midY - 7, textW + 8, 14);
+          ctx.fillStyle = '#38bdf8';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(distLabel, midX, midY);
+          ctx.restore();
+        }
+
+        // Resolution Uncertainty Circle (approx. 0.30m spatial resolution or sensor res_mm)
+        const uncMeters = (tgt.res_mm ? tgt.res_mm / 1000.0 : 0.30);
+        const uncRadiusPx = Math.max(12, uncMeters * pxPerMeter);
+
+        // Draw Circle of Uncertainty
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(px, py, uncRadiusPx, 0, Math.PI * 2);
+        ctx.fillStyle = inZone ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.08)';
+        ctx.fill();
+        ctx.strokeStyle = inZone ? 'rgba(16, 185, 129, 0.7)' : 'rgba(245, 158, 11, 0.5)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 3]);
+        ctx.stroke();
+        ctx.restore();
+
+        // Target Center Point
+        ctx.beginPath();
+        ctx.arc(px, py, 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = inZone ? '#10b981' : '#f59e0b';
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        // Velocity Vector Line & Arrowhead (flipped X direction)
+        const spd = tgt.speed !== undefined ? tgt.speed : tgt.speed_cms;
+        if (spd && Math.abs(spd) > 1) {
+          const vLen = Math.max(10, Math.min(36, Math.abs(spd) * 0.7));
+          const angle = Math.atan2(x_room, y_room);
+          const vx = Math.sin(angle) * (spd < 0 ? -vLen : vLen);
+          const vy = Math.cos(angle) * (spd < 0 ? -vLen : vLen);
+
           ctx.beginPath();
           ctx.moveTo(px, py);
-          ctx.lineTo(px - Math.sin(v_angle) * v_len, py + Math.cos(v_angle) * v_len);
-          ctx.strokeStyle = tgt.speed_cms < 0 ? '#10b981' : '#f59e0b';
+          ctx.lineTo(px + vx, py + vy);
+          ctx.strokeStyle = inZone ? '#34d399' : '#fbbf24';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          // Arrowhead
+          const headLen = 6;
+          const arrowAngle = Math.atan2(vy, vx);
+          ctx.beginPath();
+          ctx.moveTo(px + vx, py + vy);
+          ctx.lineTo(px + vx - headLen * Math.cos(arrowAngle - Math.PI / 6), py + vy - headLen * Math.sin(arrowAngle - Math.PI / 6));
+          ctx.moveTo(px + vx, py + vy);
+          ctx.lineTo(px + vx - headLen * Math.cos(arrowAngle + Math.PI / 6), py + vy - headLen * Math.sin(arrowAngle + Math.PI / 6));
+          ctx.strokeStyle = inZone ? '#34d399' : '#fbbf24';
           ctx.lineWidth = 2;
           ctx.stroke();
         }
+
+        // Target ID & Coordinate Tag
+        const isNearRightEdge = px > (startX + gridW - 90);
+        ctx.fillStyle = inZone ? '#f4f4f5' : '#d4d4d8';
+        ctx.font = 'bold 10px ui-monospace, monospace';
+        ctx.textAlign = isNearRightEdge ? 'right' : 'left';
+        ctx.textBaseline = 'alphabetic';
+        const labelX = isNearRightEdge ? px - uncRadiusPx - 4 : px + uncRadiusPx + 4;
+        const zoneTag = inZone ? `[IN ZONE: ${distToFan.toFixed(2)}m]` : `[OUT: ${distToFan.toFixed(2)}m]`;
+        ctx.fillText(`T${tgt.id} (${x_room >= 0 ? '+' : ''}${x_room.toFixed(2)}, ${y_room.toFixed(2)}m) ${zoneTag}`, labelX, py + 3);
       });
     }
 
-    // =========================================================================
-    // UI UPDATES FROM TELEMETRY
-    // =========================================================================
-    function updateTelemetryUI(data) {
-      // 1. Environment
-      const env = data.env || {};
-      const t = env.temp_c !== undefined ? env.temp_c : (data.temp || 28.4);
-      const rh = env.rh_pct !== undefined ? env.rh_pct : (data.rh || 58.2);
-      const hi = env.heat_index_c !== undefined ? env.heat_index_c : (data.heat_index || 30.2);
-      const dp = env.dew_point_c !== undefined ? env.dew_point_c : 19.4;
-
-      document.getElementById('val-temp').innerText = t.toFixed(1);
-      document.getElementById('val-temp-f').innerText = ((t * 9/5) + 32).toFixed(1) + ' °F';
-      document.getElementById('val-rh').innerText = rh.toFixed(1);
-      document.getElementById('val-heat-index').innerText = hi.toFixed(1);
-      document.getElementById('val-dewpoint').innerText = dp.toFixed(1) + '°C';
-
-      // Update Sparklines
-      tempHistory.push(t);
-      if (tempHistory.length > 20) tempHistory.shift();
-      drawSparkline('spark-temp', tempHistory, '#f59e0b');
-
-      rhHistory.push(rh);
-      if (rhHistory.length > 20) rhHistory.shift();
-      drawSparkline('spark-rh', rhHistory, '#0ea5e9');
-
-      // 2. Radar
-      const radar = data.radar || {};
-      const targets = radar.targets || data.targets || [];
-      document.getElementById('target-count-badge').innerText = `${targets.length} Target${targets.length === 1 ? '' : 's'} Active`;
-      drawRadarField(targets);
-      updateTargetTable(targets);
-
-      // 3. Fan
-      const fan = data.fan || {};
-      const counts = fan.counts !== undefined ? fan.counts : currentCounts;
-      const rpm = fan.rpm !== undefined ? fan.rpm : Math.round((counts * 1450) / 511);
-      const power = fan.power !== undefined ? fan.power : (counts > 0);
-      const pct = Math.round((counts * 100) / 511);
-
-      document.getElementById('fan-rpm').innerText = rpm;
-      document.getElementById('fan-pct').innerText = pct;
-      document.getElementById('throttle-fill-bar').style.width = pct + '%';
-      document.getElementById('slider-throttle').value = counts;
-      document.getElementById('slider-count-display').innerText = `${counts} counts (${pct}%)`;
-      document.getElementById('input-counts').value = counts;
-
-      const badge = document.getElementById('fan-state-badge');
-      if (power && counts > 0) {
-        badge.className = "text-xs font-mono px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700";
-        badge.innerText = counts >= 500 ? "TURBO RUNNING" : "RUNNING";
-      } else {
-        badge.className = "text-xs font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700";
-        badge.innerText = "STOPPED";
-      }
-
-      // 4. Packet Inspector
-      if (fan.last_packet) {
-        document.getElementById('disp-packet-hex').innerText = fan.last_packet;
-        const crcVal = fan.last_crc !== undefined ? fan.last_crc : parseInt(fan.last_packet.substr(4, 1), 16);
-        document.getElementById('disp-crc').innerText = `0x${crcVal.toString(16).toUpperCase()} (Valid)`;
-      }
-
-      // Connectivity indicator
-      const isConnected = data.connected || demoModeActive;
-      document.getElementById('status-indicator').className = `w-3 h-3 rounded-full ${isConnected ? 'bg-emerald-400' : 'bg-rose-500'}`;
-      document.getElementById('conn-pill').className = `text-xs px-2 py-0.5 rounded ${isConnected ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-800' : 'bg-rose-950 text-rose-300 border border-rose-800'}`;
-      document.getElementById('conn-pill').innerText = isConnected ? 'CONNECTED' : 'STANDBY / OFFLINE';
-    }
-
-    function updateTargetTable(targets) {
+    function renderTargetTable(targets, isConnected) {
       const container = document.getElementById('target-rows');
-      if (!targets || targets.length === 0) {
-        container.innerHTML = '<div class="py-3 text-slate-500">No targets currently in detection zone</div>';
+
+      if (!isConnected && !demoMode) {
+        container.innerHTML = `<div class="py-2.5 text-center text-neutral-500 italic text-[11px]">Hardware not transmitting on GP29</div>`;
         return;
       }
-      container.innerHTML = targets.map(t => `
-        <div class="py-2.5 px-3 grid grid-cols-5 text-center items-center hover:bg-slate-900/60 transition">
-          <span class="font-bold text-cyan-400">Target #${t.id}</span>
-          <span class="text-white">${(t.dist_m || 0).toFixed(2)} m</span>
-          <span class="text-slate-300">(${t.x_mm || 0}, ${t.y_mm || 0}) mm</span>
-          <span class="${(t.speed_cms || 0) < 0 ? 'text-emerald-400' : 'text-amber-400'}">${t.speed_cms || 0} cm/s</span>
-          <span class="text-slate-400">${t.res_mm || 750} mm</span>
-        </div>
-      `).join('');
+
+      if (!targets || targets.length === 0) {
+        container.innerHTML = `<div class="py-2.5 text-center text-neutral-500 italic text-[11px]">Detection sector clear (0-4m)</div>`;
+        return;
+      }
+
+      container.innerHTML = targets.map(t => {
+        const rawX = t.x !== undefined ? t.x : t.x_mm;
+        const rawY = t.y !== undefined ? t.y : t.y_mm;
+        const x_m = Math.abs(rawX) > 20 ? (rawX / 1000.0) : Number(rawX);
+        const y_m = Math.abs(rawY) > 20 ? (rawY / 1000.0) : Number(rawY);
+        const x_room = -x_m;
+        const y_room = y_m;
+        const distRadar = t.dist !== undefined ? t.dist : (t.dist_m !== undefined ? t.dist_m : Math.hypot(x_m, y_m));
+        const distFan = Math.hypot(x_room - fanLocation.x, y_room - fanLocation.y);
+        const spd = t.speed !== undefined ? t.speed : t.speed_cms;
+        const inZone = isPointInPolygon(x_room, y_room, zonePolygon);
+
+        return `
+          <div class="grid grid-cols-6 text-center py-1.5 items-center hover:bg-neutral-800/40">
+            <span class="font-bold text-emerald-400">#${t.id}</span>
+            <span class="text-neutral-300">${Number(distRadar || 0).toFixed(2)} m</span>
+            <span class="font-bold text-sky-400">${distFan.toFixed(2)} m</span>
+            <span class="text-neutral-400">${x_room > 0 ? '+' : ''}${x_room.toFixed(2)}, ${y_room.toFixed(2)}</span>
+            <span class="text-neutral-300">${spd > 0 ? '+' : ''}${spd || 0} cm/s</span>
+            <span>
+              ${inZone 
+                ? '<span class="shape-green-pill text-[9px]">IN ZONE</span>' 
+                : '<span class="text-neutral-500 text-[9px] border border-neutral-800 px-1 py-0.5 rounded">OUTSIDE</span>'}
+            </span>
+          </div>
+        `;
+      }).join('');
     }
 
-    function drawSparkline(svgId, dataArr, strokeColor) {
+    function drawSparkline(svgId, arr, color) {
       const svg = document.getElementById(svgId);
-      if (!svg || dataArr.length < 2) return;
-      const min = Math.min(...dataArr) - 0.5;
-      const max = Math.max(...dataArr) + 0.5;
-      const range = max - min || 1;
-      const pts = dataArr.map((v, i) => {
-        const x = (i / (dataArr.length - 1)) * 200;
-        const y = 30 - ((v - min) / range) * 26;
+      if (!svg || arr.length < 2) return;
+      const min = Math.min(...arr) - 0.3;
+      const max = Math.max(...arr) + 0.3;
+      const r = max - min || 1;
+      const pts = arr.map((v, i) => {
+        const x = (i / (arr.length - 1)) * 200;
+        const y = 22 - ((v - min) / r) * 20;
         return `${x.toFixed(1)},${y.toFixed(1)}`;
       }).join(' ');
-      svg.innerHTML = `<polyline fill="none" stroke="${strokeColor}" stroke-width="2" points="${pts}" stroke-linecap="round"/>`;
+      svg.innerHTML = `<polyline fill="none" stroke="${color}" stroke-width="1.5" points="${pts}" stroke-linecap="round"/>`;
     }
 
     // =========================================================================
-    // COMMAND DISPATCH
+    // CONTROLS & INPUTS
     // =========================================================================
-    async function sendCommand(cmd, val = "") {
-      try {
-        const res = await fetch('/api/command', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ cmd, val })
-        });
-        const resp = await res.json();
-        if (resp && resp.fan) {
-          updateTelemetryUI({ fan: resp.fan });
-        }
-      } catch (err) {
-        console.warn("[CMD SEND ERROR]", err);
-      }
+    function onThrottlePreview(val) {
+      lastUserThrottleTime = Date.now();
+      const counts = parseInt(val);
+      document.getElementById('input-counts').value = counts;
+      document.getElementById('fan-counts').innerText = counts;
+      document.getElementById('fan-pct').innerText = Math.round((counts * 100) / 511);
+      document.getElementById('fan-rpm').innerText = counts === 0 ? "0" : Math.round((counts * 1450) / 511);
     }
 
-    function onThrottleSlider(val) {
-      currentCounts = parseInt(val);
-      const pct = Math.round((currentCounts * 100) / 511);
-      document.getElementById('slider-count-display').innerText = `${currentCounts} counts (${pct}%)`;
-      document.getElementById('input-counts').value = currentCounts;
-      document.getElementById('throttle-fill-bar').style.width = pct + '%';
-      sendCommand('speed', currentCounts);
+    function onThrottleCommit(val) {
+      lastUserThrottleTime = Date.now();
+      const counts = parseInt(val);
+      onThrottlePreview(counts);
+      sendCommand("speed", counts);
     }
 
     function applyDirectCounts() {
-      const val = parseInt(document.getElementById('input-counts').value);
-      if (!isNaN(val)) {
-        onThrottleSlider(Math.max(0, min(511, val)));
+      lastUserThrottleTime = Date.now();
+      const v = parseInt(document.getElementById('input-counts').value);
+      if (!isNaN(v)) {
+        onThrottleCommit(Math.max(0, Math.min(511, v)));
       }
     }
 
     function setLevel(lvl) {
-      sendCommand('level', lvl);
-    }
-
-    function sendAction(action) {
-      sendCommand(action);
-    }
-
-    function setLightMode(mode) {
-      sendCommand('mode', mode);
-    }
-
-    function triggerCarrierBurst(sec) {
-      sendCommand('carrier', sec);
+      lastUserThrottleTime = Date.now();
+      sendCommand("level", lvl);
     }
 
     // =========================================================================
-    // EXPLICIT SERIAL PORT MANAGEMENT (USER CONTROLLED ONLY - NEVER AUTO-GRAB)
+    // ADJUSTABLE WINDOWS / SPLITTERS (MATHEMATICALLY LOCKED TO CURSOR)
     // =========================================================================
-    let serialIsConnected = false;
+    const paneModelBar = document.getElementById('pane-model-bar');
+    const paneLeft = document.getElementById('pane-left');
+    const paneRight = document.getElementById('pane-right');
+    const hSplitter = document.getElementById('h-splitter');
+    const vSplitter = document.getElementById('v-splitter');
+    const cardConsole = document.getElementById('card-console');
+    const mainViewport = document.getElementById('main-viewport');
 
-    async function checkSerialStatus() {
-      try {
-        const res = await fetch('/api/serial/status');
-        if (res.ok) {
-          const data = await res.json();
-          serialIsConnected = !!data.connected;
-          updateSerialButtonUI();
-        }
-      } catch (e) {}
+    let isResizingH = false;
+    let isResizingV = false;
+
+    // Restore saved split sizes
+    const savedLeftPct = localStorage.getItem('nodevayu_left_pane_pct');
+    if (savedLeftPct && window.innerWidth >= 1024) {
+      paneLeft.style.width = `${savedLeftPct}%`;
+    }
+    const savedConsoleH = localStorage.getItem('nodevayu_console_h');
+    if (savedConsoleH) {
+      cardConsole.style.flex = 'none';
+      cardConsole.style.height = `${savedConsoleH}px`;
     }
 
-    async function toggleSerialConnection() {
-      const label = document.getElementById('serial-btn-label');
-      label.innerText = serialIsConnected ? "Disconnecting..." : "Connecting...";
+    // Horizontal Splitter Dragging (Left/Right panes)
+    hSplitter.addEventListener('mousedown', (e) => {
+      isResizingH = true;
+      document.body.style.cursor = 'col-resize';
+      e.preventDefault();
+    });
 
-      try {
-        const endpoint = serialIsConnected ? '/api/serial/disconnect' : '/api/serial/connect';
-        const res = await fetch(endpoint, { method: 'POST' });
-        const data = await res.json();
+    hSplitter.addEventListener('dblclick', () => {
+      paneLeft.style.width = '46%';
+      localStorage.removeItem('nodevayu_left_pane_pct');
+      autoResizeRadarCanvas();
+    });
 
-        if (data.status === "connected") {
-          serialIsConnected = true;
-        } else if (data.status === "disconnected") {
-          serialIsConnected = false;
-        } else if (data.status === "error") {
-          alert("Could not open COM11:\n" + data.message + "\n\nIf Thonny is currently open, disconnect or close Thonny to release COM11.");
-          serialIsConnected = false;
-        }
-      } catch (err) {
-        alert("Error communicating with server: " + err);
+    // Vertical Splitter Dragging (Controls vs Console)
+    vSplitter.addEventListener('mousedown', (e) => {
+      isResizingV = true;
+      document.body.style.cursor = 'row-resize';
+      e.preventDefault();
+    });
+
+    vSplitter.addEventListener('dblclick', () => {
+      cardConsole.style.flex = 'none';
+      cardConsole.style.height = '180px';
+      localStorage.removeItem('nodevayu_console_h');
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (isResizingH) {
+        const totalW = mainViewport.clientWidth;
+        const rect = mainViewport.getBoundingClientRect();
+        // Model bar is on the right side, so offsetX is distance from left edge to cursor
+        const barW = paneModelBar ? paneModelBar.offsetWidth + 8 : 0;
+        const availableW = totalW - barW;
+        const offsetX = e.clientX - rect.left;
+        let pct = (offsetX / availableW) * 100;
+        pct = Math.max(25, Math.min(75, pct));
+        paneLeft.style.width = `${pct}%`;
+        localStorage.setItem('nodevayu_left_pane_pct', pct.toFixed(1));
+        autoResizeRadarCanvas();
+      } else if (isResizingV) {
+        const rightRect = paneRight.getBoundingClientRect();
+        const desiredH = rightRect.bottom - e.clientY;
+        const maxH = rightRect.height - 210;
+        const clampedH = Math.max(90, Math.min(maxH, desiredH));
+        cardConsole.style.flex = 'none';
+        cardConsole.style.height = `${clampedH}px`;
+        localStorage.setItem('nodevayu_console_h', Math.round(clampedH));
       }
-      updateSerialButtonUI();
-    }
+    });
 
-    function updateSerialButtonUI() {
-      const btn = document.getElementById('btn-toggle-serial');
-      const dot = document.getElementById('serial-dot');
-      const label = document.getElementById('serial-btn-label');
-      const connPill = document.getElementById('conn-pill');
-      const statusInd = document.getElementById('status-indicator');
-
-      if (serialIsConnected) {
-        btn.className = "px-3.5 py-1.5 rounded-lg font-semibold transition cursor-pointer flex items-center gap-2 border border-emerald-700 bg-emerald-950/70 text-emerald-200 hover:bg-emerald-900";
-        dot.className = "w-2 h-2 rounded-full bg-emerald-400";
-        label.innerText = "Disconnect COM11";
-        connPill.className = "text-xs px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-800";
-        connPill.innerText = "SERIAL LIVE (COM11)";
-        statusInd.className = "w-3 h-3 rounded-full bg-emerald-400";
-      } else {
-        btn.className = "px-3.5 py-1.5 rounded-lg font-medium transition cursor-pointer flex items-center gap-2 border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700";
-        dot.className = "w-2 h-2 rounded-full bg-slate-500";
-        label.innerText = "Connect USB Serial (COM11)";
-        connPill.className = "text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700";
-        connPill.innerText = demoModeActive ? "DEMO ACTIVE" : "SERIAL IDLE (THONNY FREE)";
-        statusInd.className = `w-3 h-3 rounded-full ${demoModeActive ? 'bg-cyan-400' : 'bg-slate-500'}`;
+    window.addEventListener('mouseup', () => {
+      if (isResizingH || isResizingV) {
+        isResizingH = false;
+        isResizingV = false;
+        document.body.style.cursor = '';
+        autoResizeRadarCanvas();
       }
+    });
+
+    // Window Maximizing / Restoring
+    function toggleMaximizePanel(panelId, btnId) {
+      const panel = document.getElementById(panelId);
+      const btn = document.getElementById(btnId);
+      if (!panel) return;
+      panel.classList.toggle('panel-maximized');
+      const isMax = panel.classList.contains('panel-maximized');
+      if (btn) {
+        btn.innerText = isMax ? '⤡ RESTORE' : '⤢ EXPAND';
+        btn.className = isMax ? 'btn-tactile px-2 py-0.5 rounded text-[10px] btn-active' : 'btn-tactile px-2 py-0.5 rounded text-[10px]';
+      }
+      setTimeout(autoResizeRadarCanvas, 40);
     }
 
-    // =========================================================================
-    // DEMO / SIMULATION GENERATOR (WHEN HW IS OFFLINE)
-    // =========================================================================
-    let simAngle = 0;
-    function generateSimulatedTelemetry() {
-      simAngle += 0.05;
-      const dist = 2.2 + 0.4 * Math.sin(simAngle);
-      const x = Math.round(500 * Math.cos(simAngle));
-      const y = Math.round(dist * 1000);
-      const spd = Math.round(-15 * Math.sin(simAngle));
+    // Auto-Resize Observer for Radar Canvas
+    const ro = new ResizeObserver(() => {
+      autoResizeRadarCanvas();
+    });
+    const rContainer = document.getElementById('radar-canvas-container');
+    if (rContainer) ro.observe(rContainer);
+    window.addEventListener('resize', autoResizeRadarCanvas);
 
-      return {
-        type: "telemetry",
-        connected: true,
-        env: {
-          temp_c: 28.3 + 0.3 * Math.sin(simAngle * 0.3),
-          rh_pct: 58.0 + 1.2 * Math.cos(simAngle * 0.2),
-          heat_index_c: 30.1,
-          dew_point_c: 19.3
-        },
-        radar: {
-          connected: true,
-          total_frames: 450,
-          targets: [
-            { id: 1, x_mm: x, y_mm: y, dist_m: dist, speed_cms: spd, res_mm: 750 }
-          ]
-        },
-        fan: {
-          power: currentCounts > 0,
-          level: currentLevel,
-          counts: currentCounts,
-          rpm: Math.round((currentCounts * 1450) / 511),
-          mode: currentMode,
-          last_packet: "0xAF02E003",
-          last_crc: 14
-        }
-      };
-    }
-
+    // =========================================================================
+    // DEMO TOGGLE
+    // =========================================================================
     function toggleDemoMode() {
-      demoModeActive = !demoModeActive;
-      document.getElementById('demo-state').innerText = demoModeActive ? "ACTIVE" : "OFF";
-      document.getElementById('demo-state').className = demoModeActive ? "text-emerald-400" : "text-slate-400";
+      demoMode = !demoMode;
+      document.getElementById('demo-state').innerText = demoMode ? "ON" : "OFF";
+      document.getElementById('demo-state').className = demoMode ? "text-emerald-400 font-bold" : "text-neutral-400";
+
+      if (demoMode) {
+        logMessage("sys", "Demo stream active (simulated)");
+        let t = 0;
+        demoTimer = setInterval(() => {
+          t += 0.08;
+          applyTelemetry({
+            type: "telemetry",
+            temp: 29.5 + 0.4 * Math.sin(t * 0.3),
+            rh: 65.0 + 1.2 * Math.cos(t * 0.2),
+            heat_index: 33.8,
+            targets: [
+              { id: 1, x: Math.round(400 * Math.cos(t)), y: Math.round((1.8 + 0.3 * Math.sin(t)) * 1000), dist: 1.8 + 0.3 * Math.sin(t), speed: Math.round(-15 * Math.sin(t)) }
+            ],
+            radar: { connected: true, total_frames: Math.round(t * 15) },
+            fan: { level: 3, counts: 330, rpm: 1050, mode: 1, last_pkt: "0xAF02E003" },
+            model_predicted_speed: 330,
+            model_predicted_rpm: 1050
+          });
+        }, 300);
+      } else {
+        if (demoTimer) clearInterval(demoTimer);
+        logMessage("sys", "Demo stream stopped.");
+      }
     }
 
-    // =========================================================================
-    // TELEMETRY POLLING LOOP (5 Hz / 200ms)
-    // =========================================================================
-    async function pollTelemetry() {
-      if (demoModeActive) {
-        updateTelemetryUI(generateSimulatedTelemetry());
-        return;
-      }
-
-      try {
-        const res = await fetch('/api/telemetry', { cache: 'no-store' });
-        if (res.ok) {
-          const data = await res.json();
-          updateTelemetryUI(data);
-        }
-      } catch (e) {
-        // Fallback to static display if offline
-        document.getElementById('status-indicator').className = "w-3 h-3 rounded-full bg-rose-500";
-        document.getElementById('conn-pill').className = "text-xs px-2 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800";
-        document.getElementById('conn-pill').innerText = "DISCONNECTED";
-      }
-    }
-
-    // Initial render & start polling
-    drawRadarField([]);
-    checkSerialStatus();
-    pollInterval = setInterval(pollTelemetry, 200);
-    setInterval(checkSerialStatus, 1500);
+    // Init
+    autoResizeRadarCanvas();
+    renderRoomGrid([], false);
+    updateModelPredictedVisuals(0, 0);
+    initWebSocket();
   </script>
 </body>
 </html>
