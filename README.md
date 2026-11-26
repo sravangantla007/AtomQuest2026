@@ -51,7 +51,7 @@
 
 | Round | Report |
 |:---:|:---|
-| **Round 3** | [`atomQUEST2026_NodeVAYU_IITTirupati_Track1_R3_Report.pdf`](atomQUEST2026_NodeVAYU_IITTirupati_Track1_R3_Report.pdf) |
+| **Round 3** | [`atomQUEST2026_Sravan_IITTirupati_Track1_R3_Report.pdf`](atomQUEST2026_Sravan_IITTirupati_Track1_R3_Report.pdf) |
 | **Round 2** | [`atomquest_NodeVayu_Sravan_Round_2_Report.pdf`](atomquest_NodeVayu_Sravan_Round_2_Report.pdf) |
 
 ---
@@ -59,15 +59,50 @@
 ## Project Architecture — Three Layers
 
 ### Layer 1 — Custom Fan Firmware (`firmware/stm8_fan_controller/`)
-Silicon reverse engineering of the Atomberg Renesa fan controller (STM8S003F3):
-- Dumped factory Flash, EEPROM, and option bytes via ST-Link/SWIM
-- Fully disassembled and annotated original machine code
-- Wrote **new C firmware from scratch** replacing the factory code, adding:
-  - Continuous 9-bit speed control (0–511 counts → 0–1450 RPM)
-  - Custom 32-bit pulse-distance IR protocol with 4-bit CRC (address `0xAF`)
-  - Wear-free EEPROM state retention
-  - Sub-millisecond hardware safety latches
-  - 6-LED circular HUD feedback
+
+This was a full hardware + silicon reverse engineering effort on the Atomberg Renesa fan controller board:
+
+**Step 1 — PCB teardown & chip identification**
+- Physically disassembled the fan canopy board and identified:
+  - **STM8S003F3P6** main microcontroller (8 KB Flash, 1 KB SRAM)
+  - **Texas Instruments DRV10983** sensorless 3-phase BLDC motor driver (I2C slave at `0x52`)
+  - 16.5V Zener + NPN BJT power-loss comparator on PC6 (mains brownout sense)
+  - Active-LOW IR demodulator on PA3, 6-LED circular HUD on PA1/PC3–PC7/PD2
+
+**Step 2 — Firmware extraction via SWIM**
+- Used an ST-Link V2 programmer over the SWIM single-wire debug interface to dump:
+  - 8 KB Flash ROM (`0x8000`–`0x9FFF`) → `binaries/factory_dumps/fan_firmware_original.bin`
+  - 128 B Data EEPROM (`0x4000`–`0x407F`) → `binaries/factory_dumps/fan_eeprom_original.bin`
+  - Option bytes → `binaries/factory_dumps/fan_opt.bin`
+- Ran full static disassembly → `binaries/factory_dumps/fan_firmware_disassembly.asm` (~202 KB annotated STM8 assembly)
+
+**Step 3 — Live circuit reverse engineering: I2C bus sniffing**
+
+This was the critical step. We physically probed the I2C bus between the STM8 and DRV10983 with a Saleae logic analyzer (SDA on PB5, SCL on PB4) while running the fan live at different speeds. This told us everything about how the motor is actually controlled — the closed-source factory firmware could not be reused, so the register maps had to be extracted entirely from the wire traffic:
+
+| Capture | File | What we learned |
+|:---|:---|:---|
+| Motor startup + steady state | `captures/logic_traces/atomberg i2c with motor.sal` | Speed register write sequence (`0x00`/`0x01`), startup ramp pattern, polling cadence |
+| Bench (no motor, fault mode) | `captures/logic_traces/atomberg i2c nomotor.sal` | Fault register `0x10` behaviour — stall detection (Bit 0), overcurrent (Bit 4), overtemp (Bit 5) |
+| Power-cut transient at ~40 s | `captures/logic_traces/atomberg i2c with motor switch off at ~40 sec.sal` | Brownout sequence — how the STM8 parks the DRV10983 when 24V rail collapses |
+
+Decoded CSV logs of every I2C read/write transaction are in `captures/csv/`.
+
+**Key motor parameters extracted from live I2C probing:**
+- Driver I2C address: `0x52` (7-bit)
+- **Speed control:** Register `0x00` Bit 0 = Speed[8] (MSB), Register `0x01` Bits 7:0 = Speed[7:0] → 9-bit continuous range (0–511)
+- **Speed feedback:** Registers `0x11`/`0x12` → Motor electrical period (closed-loop verification)
+- **Fault status:** Register `0x10` — lock detect, current limit, overtemp flags
+
+**Step 4 — New C firmware from scratch**
+Using the extracted register maps and hardware topology, wrote a completely new firmware replacing the factory code:
+- Continuous 9-bit speed control (0–511 counts → 0–1450 RPM)
+- Custom 32-bit pulse-distance IR protocol with 4-bit CRC (address `0xAF`)
+- Wear-free EEPROM state retention (last speed survives power cuts)
+- Sub-millisecond hardware safety latches (brownout + overcurrent)
+- 6-LED circular HUD feedback (7 lighting modes)
+
+> Full technical details: [`docs/REVERSE_ENGINEERING.md`](docs/REVERSE_ENGINEERING.md) | IR protocol ICD: [`docs/NODEVAYU_IR_INTERFACE_SPEC.md`](docs/NODEVAYU_IR_INTERFACE_SPEC.md)
 
 ### Layer 2 — RP2040 Edge Supervisor (`firmware/rp2040_supervisor/`, `main.py`)
 MicroPython firmware running on a Raspberry Pi Pico:
